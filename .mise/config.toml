@@ -21,6 +21,7 @@ lockfile = true
 
 [monorepo]
 config_roots = ["app", "mock", "web"]
+lockfile = false
 
 [tasks.go-deps]
 run = "go mod download"
