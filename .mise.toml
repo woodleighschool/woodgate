@@ -13,7 +13,7 @@ lefthook = "2.3.1"
 periphery = { version = "3.8.0", os = ["macos"] }
 swiftformat = { version = "0.64.7", no_app = true, rename_exe = "swiftformat" }
 jactionlint = "v2.7.1"
-"github:oxc-project/oxc" = { version = "0.75.0", version_prefix = "oxfmt_v", matching_regex = "^oxfmt-", rename_exe = "oxfmt" }
+"github:oxc-project/oxc" = { version = "0.82.0", version_prefix = "oxfmt_v", matching_regex = "^oxfmt-", rename_exe = "oxfmt" }
 
 [settings]
 experimental = true
