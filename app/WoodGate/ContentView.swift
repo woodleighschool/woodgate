@@ -74,8 +74,7 @@ struct ContentView: View {
                     UnavailableCardView(
                         title: "Can't Connect Right Now",
                         systemImage: "wifi.exclamationmark",
-                        message:
-                        "The server can't be reached right now. You can try refreshing, and this device will keep trying in the background."
+                        message: "The server can't be reached right now. You can try refreshing, and this device will keep trying in the background."
                     )
                 case .authorization:
                     UnavailableCardView(

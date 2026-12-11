@@ -3,14 +3,14 @@ monorepo_root = true
 [tools]
 go = "1.27.5"
 "go:github.com/google/go-licenses/v2" = "v2.0.1"
-"go:golang.org/x/vuln/cmd/govulncheck" = "v1.10.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "v1.11.0"
 node = "26.15.0"
 pnpm = "12.28.0"
-golangci-lint = "2.15.0"
-air = "1.67.4"
-lefthook = "2.3.1"
+golangci-lint = "2.16.0"
+air = "1.67.5"
+lefthook = "2.3.2"
 periphery = { version = "3.8.0", os = ["macos"] }
-swiftformat = { version = "0.64.7", no_app = true, rename_exe = "swiftformat" }
+swiftformat = { version = "0.64.8", no_app = true, rename_exe = "swiftformat" }
 jactionlint = "v2.7.1"
 oxfmt = "0.75.0"
 
