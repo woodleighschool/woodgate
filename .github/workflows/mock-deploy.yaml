@@ -37,7 +37,7 @@ jobs:
         uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           cache: false
-          install_args: --locked node pnpm oxfmt
+          install_args: --locked node pnpm github:oxc-project/oxc
 
       - name: Check mock Worker
         run: mise run //mock:check

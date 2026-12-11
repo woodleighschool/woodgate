@@ -5,6 +5,7 @@
     "CHANGELOG.md",
     ".release-please-manifest.json",
     ".mise/locks/",
+    "**/.mise.toml",
     "api/openapi.yaml",
   ],
 }
