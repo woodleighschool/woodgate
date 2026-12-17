@@ -28,7 +28,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/woodleighschool/goodies/auth v1.2.1
 	github.com/woodleighschool/goodies/bloby v1.4.2
-	github.com/woodleighschool/goodies/pglock v0.1.2
+	github.com/woodleighschool/goodies/pglock v0.1.3
 	golang.org/x/term v0.49.0
 )
 
