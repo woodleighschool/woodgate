@@ -12,7 +12,7 @@ air = "1.67.7"
 lefthook = "2.3.3"
 periphery = { version = "3.8.0", os = ["macos"] }
 swiftformat = { version = "0.64.8", no_app = true, rename_exe = "swiftformat" }
-jactionlint = "v2.7.2"
+jactionlint = "v3.0.0"
 "github:oxc-project/oxc" = { version = "0.83.0", version_prefix = "oxfmt_v", matching_regex = "^oxfmt-", rename_exe = "oxfmt" }
 
 [settings]
