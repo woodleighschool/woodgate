@@ -3,27 +3,27 @@
 lockfile_version = 4
 
 [[tools.air]]
-version = "1.67.7"
+version = "1.68.0"
 backend = "aqua:air-verse/air"
-specifiers = ["1.67.7"]
+specifiers = ["1.68.0"]
 
 [tools.air."platforms.linux-arm64"]
-checksum = "sha256:8a8f9780066b7c6f3332d5dc6712ee94fa78a01a65f0f1eace309913cffb03c2"
+checksum = "sha256:e80e0b8ae990d9ecc99b257f5f1d114b69b7f0544e0e453ba077259f81a0aa70"
 checksum_source = "mise-versions"
-url = "https://github.com/air-verse/air/releases/download/v1.67.7/air_1.67.7_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/air-verse/air/releases/assets/886235544"
+url = "https://github.com/air-verse/air/releases/download/v1.68.0/air_1.68.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/900105669"
 
 [tools.air."platforms.linux-x64"]
-checksum = "sha256:412c7ce5ae99098f437cc301aaf1dcaaa291aac43088646a4b1e2a3d9fd03d20"
+checksum = "sha256:48e08ed1e485a28d0769c4711e2d9db48c2bc64fea9fff4be8c2b6ef99112e31"
 checksum_source = "mise-versions"
-url = "https://github.com/air-verse/air/releases/download/v1.67.7/air_1.67.7_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/air-verse/air/releases/assets/886235214"
+url = "https://github.com/air-verse/air/releases/download/v1.68.0/air_1.68.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/900105667"
 
 [tools.air."platforms.macos-arm64"]
-checksum = "sha256:01e8cf8c11502c2d782cf95785e028ed894ee1b02ae4d1f12a4050c551319f33"
+checksum = "sha256:1570469e8b5ec9f9b5a3540f793bae2689f819d3f6c6780c3578fee34a688560"
 checksum_source = "mise-versions"
-url = "https://github.com/air-verse/air/releases/download/v1.67.7/air_1.67.7_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/air-verse/air/releases/assets/886235203"
+url = "https://github.com/air-verse/air/releases/download/v1.68.0/air_1.68.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/900105916"
 
 [[tools."github:oxc-project/oxc"]]
 version = "0.83.0"
