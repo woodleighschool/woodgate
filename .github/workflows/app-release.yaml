@@ -22,25 +22,6 @@ permissions:
   contents: read
 
 jobs:
-  latest:
-    name: Latest
-    if: startsWith(github.event.release.tag_name, 'app-')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    steps:
-      # Release Please publishes every release as latest and has no per-package
-      # opt-out (googleapis/release-please#2317).
-      - name: Mark the server release as latest
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          server_tag="$(gh release list --exclude-drafts --exclude-pre-releases --json tagName \
-            --jq 'first(.[].tagName | select(startswith("app-") | not))')"
-          gh release edit "$server_tag" --latest
-
   upload:
     name: ${{ github.event_name == 'release' && 'App Store' || 'TestFlight' }}
     if: github.event_name == 'push' || startsWith(github.event.release.tag_name, 'app-v')
