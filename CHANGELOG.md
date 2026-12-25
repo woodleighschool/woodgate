@@ -1,5 +1,32 @@
 # Changelog
 
+## [3.0.3](https://github.com/woodleighschool/woodgate/compare/v3.0.2...v3.0.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **go:** update module github.com/coder/websocket (v1.8.16 → v1.8.17) ([#780](https://github.com/woodleighschool/woodgate/issues/780)) ([7989fe1](https://github.com/woodleighschool/woodgate/commit/7989fe1ecc47b72a939d13660d852a49400b3d7f))
+* **go:** update module github.com/gabriel-vasile/mimetype (v1.4.16 → v1.4.17) ([#783](https://github.com/woodleighschool/woodgate/issues/783)) ([ba86d71](https://github.com/woodleighschool/woodgate/commit/ba86d714a771cb6b491fca9b0c8a89972c3d2a1f))
+* **go:** update module github.com/microsoftgraph/msgraph-sdk-go (v1.108.0 → v1.109.0) ([#762](https://github.com/woodleighschool/woodgate/issues/762)) ([fae516f](https://github.com/woodleighschool/woodgate/commit/fae516f14709bdb06bb7bf1c66d148b0b39f06f0))
+* **go:** update module github.com/woodleighschool/goodies/auth (v1.2.0 → v1.2.1) ([#766](https://github.com/woodleighschool/woodgate/issues/766)) ([aa759c0](https://github.com/woodleighschool/woodgate/commit/aa759c06bcb8a1c389c40ea5b9990d05f553a502))
+* **go:** update module github.com/woodleighschool/goodies/bloby (v1.4.2 → v1.4.3) ([#767](https://github.com/woodleighschool/woodgate/issues/767)) ([497fb9c](https://github.com/woodleighschool/woodgate/commit/497fb9c8edbf17d378ea3cfb966074bc57f5cc43))
+* **go:** update module github.com/woodleighschool/goodies/pglock (v0.1.2 → v0.1.3) ([#768](https://github.com/woodleighschool/woodgate/issues/768)) ([82ccaac](https://github.com/woodleighschool/woodgate/commit/82ccaac65a8e9050b9e10f4cf37559de9c527c7b))
+* **go:** update river monorepo (v0.51.2 → v0.51.3) ([#775](https://github.com/woodleighschool/woodgate/issues/775)) ([7d37836](https://github.com/woodleighschool/woodgate/commit/7d3783623f29639b5e44793b1a1c34554627f8e7))
+* **npm:** update dependency @base-ui/react (1.9.0 → 1.10.0) ([#784](https://github.com/woodleighschool/woodgate/issues/784)) ([4b984ee](https://github.com/woodleighschool/woodgate/commit/4b984eeb6d35f7c6b47c01523ccee8ba6c6f412d))
+* **npm:** update dependency @tanstack/react-table (9.3.1 → 9.3.3) ([#788](https://github.com/woodleighschool/woodgate/issues/788)) ([e49ccf7](https://github.com/woodleighschool/woodgate/commit/e49ccf7b87cdfe9ba4f142f8a1c584a5b13f318f))
+* **npm:** update dependency @tanstack/react-table (9.3.3 → 9.3.4) ([#793](https://github.com/woodleighschool/woodgate/issues/793)) ([70ed9ce](https://github.com/woodleighschool/woodgate/commit/70ed9ced96c553d659b651c062621bf440c88b1f))
+* **npm:** update dependency @tanstack/react-table (9.3.4 → 9.3.5) ([#795](https://github.com/woodleighschool/woodgate/issues/795)) ([9222fff](https://github.com/woodleighschool/woodgate/commit/9222fff4789ccd1a8cbc959854f2bc15f962e6a4))
+* **npm:** update dependency @tanstack/react-table (9.3.5 → 9.3.6) ([#797](https://github.com/woodleighschool/woodgate/issues/797)) ([f3e15ab](https://github.com/woodleighschool/woodgate/commit/f3e15aba11a17a465ce448408080d2fed7d38d1d))
+* **npm:** update dependency @tanstack/react-table (9.3.6 → 9.3.7) ([#800](https://github.com/woodleighschool/woodgate/issues/800)) ([cce5b6d](https://github.com/woodleighschool/woodgate/commit/cce5b6de67b708abab5ecf6cc8a7546a61b78e2a))
+* **npm:** update dependency @woodleighschool/bloby-client (1.3.2 → 1.3.3) ([#764](https://github.com/woodleighschool/woodgate/issues/764)) ([ae4d918](https://github.com/woodleighschool/woodgate/commit/ae4d91822b2adca517601374d590f0355ac1e2b3))
+* **npm:** update dependency lucide-react (1.93.0 → 1.94.0) ([#773](https://github.com/woodleighschool/woodgate/issues/773)) ([6e78bc3](https://github.com/woodleighschool/woodgate/commit/6e78bc3965bb10bcc25ec16aa3b45c4e46f6170a))
+* **npm:** update dependency lucide-react (1.94.0 → 1.95.0) ([#796](https://github.com/woodleighschool/woodgate/issues/796)) ([c0ae7ea](https://github.com/woodleighschool/woodgate/commit/c0ae7ea44f8b1e7f9f22dd1bf8e809c62eb1df9f))
+* **npm:** update dependency lucide-react (1.95.0 → 1.96.0) ([#801](https://github.com/woodleighschool/woodgate/issues/801)) ([f376cf4](https://github.com/woodleighschool/woodgate/commit/f376cf45603231d66338b25874563d5cc6d3e33f))
+* **npm:** update tanstack-query monorepo (5.108.7 → 5.108.8) ([#770](https://github.com/woodleighschool/woodgate/issues/770)) ([fcf0ef2](https://github.com/woodleighschool/woodgate/commit/fcf0ef24b0c4a03fe0971fad7f3114ab7716f5b6))
+* **npm:** update tanstack-query monorepo (5.108.8 → 5.108.9) ([#786](https://github.com/woodleighschool/woodgate/issues/786)) ([afb97a2](https://github.com/woodleighschool/woodgate/commit/afb97a2bf517fa63cd8fdf209b365d40cf596621))
+* **npm:** update tanstack-router monorepo ([#802](https://github.com/woodleighschool/woodgate/issues/802)) ([5a08ba3](https://github.com/woodleighschool/woodgate/commit/5a08ba35d243f845b691d8d8d5d7855afe539bd2))
+* **npm:** update tanstack-router monorepo ([#803](https://github.com/woodleighschool/woodgate/issues/803)) ([c180a11](https://github.com/woodleighschool/woodgate/commit/c180a1124a64872745eaf15eca436cee27e53a21))
+
 ## [3.0.2](https://github.com/woodleighschool/woodgate/compare/v3.0.1...v3.0.2) (2026-12-17)
 
 
