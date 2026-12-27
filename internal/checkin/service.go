@@ -101,12 +101,7 @@ func (s *Service) DeleteLocation(ctx context.Context, id int64) error {
 
 // GetStationLocation returns the location projection used by Station v1.
 func (s *Service) GetStationLocation(ctx context.Context, id int64) (*station.LocationConfiguration, error) {
-	location, err := s.store.GetLocation(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return &station.LocationConfiguration{ID: location.ID, Name: location.Name, Enabled: location.Enabled, Notes: location.Notes,
-		Photo: location.Photo, BackgroundObjectID: location.BackgroundObjectID, LogoObjectID: location.LogoObjectID, UpdatedAt: location.UpdatedAt}, nil
+	return s.store.locationConfiguration(ctx, id)
 }
 
 // ListStationLocations returns the location identities assignable to a Station.
@@ -123,18 +118,10 @@ func (s *Service) ListStationLocations(
 
 // ListStationPeople returns only people eligible for a location's configured groups.
 func (s *Service) ListStationPeople(ctx context.Context, locationID int64) ([]station.Person, error) {
-	if _, err := s.store.GetLocation(ctx, locationID); err != nil {
+	if _, err := s.store.locationConfiguration(ctx, locationID); err != nil {
 		return nil, err
 	}
-	rows, err := s.store.listPeople(ctx, locationID)
-	if err != nil {
-		return nil, err
-	}
-	people := make([]station.Person, len(rows))
-	for i, row := range rows {
-		people[i] = station.Person{ID: row.ID, Name: row.Name, Email: row.Email}
-	}
-	return people, nil
+	return s.store.listStationPeople(ctx, locationID)
 }
 
 // ListCheckins returns paginated check-in history.
@@ -171,7 +158,7 @@ func (s *Service) ListEligiblePeople(ctx context.Context, locationID int64, para
 	if err := listing.Validate(params); err != nil {
 		return nil, 0, err
 	}
-	if _, err := s.store.GetLocation(ctx, locationID); err != nil {
+	if _, err := s.store.locationConfiguration(ctx, locationID); err != nil {
 		return nil, 0, err
 	}
 	return s.store.ListEligiblePeople(ctx, locationID, params)
@@ -208,7 +195,7 @@ func (s *Service) UpdateCheckin(ctx context.Context, id int64, mutation CheckinM
 	}
 	// Existing records remain editable after location or directory configuration changes.
 	if mutation.LocationID != current.Location.ID || mutation.UserID != current.Person.ID {
-		location, err := s.store.GetLocation(ctx, mutation.LocationID)
+		location, err := s.store.locationConfiguration(ctx, mutation.LocationID)
 		if err != nil {
 			return nil, err
 		}
@@ -228,7 +215,7 @@ func (s *Service) Submit(ctx context.Context, create CheckinCreate, actor Actor,
 	if err := create.validate(); err != nil {
 		return nil, err
 	}
-	location, err := s.store.GetLocation(ctx, create.LocationID)
+	location, err := s.store.locationConfiguration(ctx, create.LocationID)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +226,7 @@ func (s *Service) Submit(ctx context.Context, create CheckinCreate, actor Actor,
 		return nil, fmt.Errorf("%w: location is disabled", fault.ErrInvalidInput)
 	}
 	if actor.Kind == "station" {
-		if err := ValidateSubmission(*location, create.Notes, len(photo) > 0); err != nil {
+		if err := validateSubmission(location, create.Notes, len(photo) > 0); err != nil {
 			return nil, err
 		}
 	}
@@ -280,11 +267,8 @@ func (s *Service) validatePerson(ctx context.Context, locationID, userID int64) 
 	return nil
 }
 
-// ValidateSubmission applies the location's self-service capture requirements.
-func ValidateSubmission(location Location, notes string, hasPhoto bool) error {
+func validateSubmission(location *station.LocationConfiguration, notes string, hasPhoto bool) error {
 	switch {
-	case !location.Enabled:
-		return fmt.Errorf("%w: location is disabled", fault.ErrInvalidInput)
 	case !location.Notes && notes != "":
 		return fmt.Errorf("%w: notes are disabled for this location", fault.ErrInvalidInput)
 	case location.Photo && !hasPhoto:
@@ -397,7 +381,7 @@ func (s *Service) DeliverCheckinPhoto(w http.ResponseWriter, r *http.Request, ch
 
 // DeliverStationBackground sends the background owned by a Station's location.
 func (s *Service) DeliverStationBackground(w http.ResponseWriter, r *http.Request, locationID int64) error {
-	location, err := s.store.GetLocation(r.Context(), locationID)
+	location, err := s.store.locationConfiguration(r.Context(), locationID)
 	if err != nil {
 		return err
 	}
@@ -409,7 +393,7 @@ func (s *Service) DeliverStationBackground(w http.ResponseWriter, r *http.Reques
 
 // DeliverStationLogo sends the logo owned by a Station's location.
 func (s *Service) DeliverStationLogo(w http.ResponseWriter, r *http.Request, locationID int64) error {
-	location, err := s.store.GetLocation(r.Context(), locationID)
+	location, err := s.store.locationConfiguration(r.Context(), locationID)
 	if err != nil {
 		return err
 	}

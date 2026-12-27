@@ -248,7 +248,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 func (s *Server) authenticate(
 	w http.ResponseWriter,
 	r *http.Request,
-) (*Station, string, bool) {
+) (*stationIdentity, string, bool) {
 	secret, ok := httpx.BearerToken(r.Header.Get("Authorization"))
 	if !ok {
 		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized")
@@ -302,7 +302,7 @@ func (s *Server) log(r *http.Request, operation string, err error) {
 func parseCheckin(
 	w http.ResponseWriter,
 	r *http.Request,
-	station *Station,
+	station *stationIdentity,
 	location *LocationConfiguration,
 ) (CheckinSubmission, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxCheckinBodyBytes)

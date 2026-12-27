@@ -19,7 +19,7 @@ import (
 
 type deviceStoreFake struct {
 	mu              sync.Mutex
-	station         Station
+	station         stationIdentity
 	secret          string
 	observedVersion *int
 	observedBuild   string
@@ -28,7 +28,7 @@ type deviceStoreFake struct {
 	sessionBuild    string
 }
 
-func (f *deviceStoreFake) authenticate(_ context.Context, secret string) (*Station, error) {
+func (f *deviceStoreFake) authenticate(_ context.Context, secret string) (*stationIdentity, error) {
 	if secret != f.secret {
 		return nil, ErrUnauthorized
 	}
@@ -141,7 +141,7 @@ func (f *checkinSubmitterFake) SubmitStationCheckin(
 
 func TestCheckinUsesStationLocation(t *testing.T) {
 	store := &deviceStoreFake{
-		station: Station{ID: 7, LocationID: 11, Enabled: true},
+		station: stationIdentity{ID: 7, LocationID: 11},
 		secret:  "test-station-secret",
 	}
 	checkins := &checkinSubmitterFake{}
@@ -187,7 +187,7 @@ func TestCheckinUsesStationLocation(t *testing.T) {
 
 func TestBrandingUsesStationLocation(t *testing.T) {
 	store := &deviceStoreFake{
-		station: Station{ID: 7, LocationID: 11, Enabled: true},
+		station: stationIdentity{ID: 7, LocationID: 11},
 		secret:  "test-station-secret",
 	}
 	branding := &brandingDeliveryFake{}
@@ -219,7 +219,7 @@ func TestBrandingUsesStationLocation(t *testing.T) {
 
 func TestConnectRejectsIncompatibleProtocolAndRecordsBuild(t *testing.T) {
 	store := &deviceStoreFake{
-		station: Station{ID: 7, LocationID: 11, Enabled: true},
+		station: stationIdentity{ID: 7, LocationID: 11},
 		secret:  "test-station-secret",
 	}
 	server, err := newServer(store, Dependencies{}, "server-build", slog.New(slog.DiscardHandler))
@@ -249,7 +249,7 @@ func TestConnectRejectsIncompatibleProtocolAndRecordsBuild(t *testing.T) {
 
 func TestConnectSendsHelloAndConfigurationChange(t *testing.T) {
 	store := &deviceStoreFake{
-		station: Station{ID: 7, Name: "Reception", LocationID: 11, Enabled: true},
+		station: stationIdentity{ID: 7, Name: "Reception", LocationID: 11},
 		secret:  "test-station-secret",
 	}
 	server, err := newServer(store, Dependencies{}, "server-build", slog.New(slog.DiscardHandler))

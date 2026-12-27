@@ -175,21 +175,19 @@ RETURNING id`, secretHash, id).Scan(&updatedID); err != nil {
 	return s.Get(ctx, updatedID)
 }
 
-func (s *Store) authenticate(ctx context.Context, secret string) (*Station, error) {
+func (s *Store) authenticate(ctx context.Context, secret string) (*stationIdentity, error) {
 	secretHash := hashSecret(secret)
 	if secretHash == "" {
 		return nil, ErrUnauthorized
 	}
-	row, err := postgres.GetOne[stationRow](ctx, s.pool, stationSelectSQL+`
-WHERE s.secret_hash = $1
-  AND s.enabled`, secretHash)
+	station, err := postgres.GetOne[stationIdentity](ctx, s.pool, `
+SELECT id, name, location_id FROM stations WHERE secret_hash = $1 AND enabled`, secretHash)
 	if err != nil {
 		if errors.Is(err, fault.ErrNotFound) {
 			return nil, ErrUnauthorized
 		}
 		return nil, err
 	}
-	station := stationFromRow(row)
 	return &station, nil
 }
 

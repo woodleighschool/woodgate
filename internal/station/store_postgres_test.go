@@ -101,7 +101,7 @@ func assertKeyRotationInvalidatesSession(
 	if err != nil {
 		t.Fatalf("new key authentication: %v", err)
 	}
-	if authenticated.ID != station.ID || authenticated.Location.Name != "Reception" {
+	if *authenticated != (stationIdentity{ID: station.ID, Name: station.Name, LocationID: station.LocationID}) {
 		t.Fatalf("authenticated station = %+v", authenticated)
 	}
 }

@@ -24,7 +24,7 @@ const (
 var errHubClosed = errors.New("station control hub closed")
 
 type deviceStore interface {
-	authenticate(context.Context, string) (*Station, error)
+	authenticate(context.Context, string) (*stationIdentity, error)
 	ObserveRejectedClient(context.Context, int64, string, *int, string) error
 	claimClientSession(context.Context, int64, string, string, int, string) error
 	renewClientSession(context.Context, int64, string) error
@@ -82,7 +82,7 @@ func (h *Hub) Close() {
 func (h *Hub) serve(
 	parent context.Context,
 	ws *websocket.Conn,
-	station *Station,
+	station *stationIdentity,
 	secret string,
 	protocolVersion int,
 	version string,
@@ -123,12 +123,8 @@ func (h *Hub) serve(
 	}()
 
 	if err := h.enqueueJSON(connection, serverMessage{
-		Type: messageHello,
-		Station: &stationIdentity{
-			ID:         station.ID,
-			Name:       station.Name,
-			LocationID: station.LocationID,
-		},
+		Type:            messageHello,
+		Station:         station,
 		ProtocolVersion: ProtocolVersion,
 		ServerBuild:     h.build,
 	}); err != nil {

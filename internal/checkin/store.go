@@ -167,6 +167,16 @@ func (s *Store) GetLocation(ctx context.Context, id int64) (*Location, error) {
 	return &locations[0], nil
 }
 
+func (s *Store) locationConfiguration(ctx context.Context, id int64) (*station.LocationConfiguration, error) {
+	location, err := postgres.GetOne[station.LocationConfiguration](ctx, s.pool, `
+SELECT id, name, enabled, notes, photo, background_object_id, logo_object_id, updated_at
+FROM locations WHERE id = $1`, id)
+	if err != nil {
+		return nil, err
+	}
+	return &location, nil
+}
+
 func (s *Store) CreateLocation(ctx context.Context, mutation LocationMutation) (*Location, error) {
 	var id int64
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -587,16 +597,10 @@ func (s *Store) ListEligiblePeople(ctx context.Context, locationID int64, params
 	})
 }
 
-type personRow struct {
-	ID    int64  `db:"id"`
-	Name  string `db:"name"`
-	Email string `db:"email"`
-}
-
-func (s *Store) listPeople(ctx context.Context, locationID int64) ([]personRow, error) {
+func (s *Store) listStationPeople(ctx context.Context, locationID int64) ([]station.Person, error) {
 	where := eligiblePeopleWhere(locationID)
 	whereSQL, args := where.Build()
-	return postgres.GetAll[personRow](ctx, s.pool, "SELECT u.id,u.name,u.email FROM users u "+whereSQL+" ORDER BY lower(u.name),u.id", args...)
+	return postgres.GetAll[station.Person](ctx, s.pool, "SELECT u.id,u.name,u.email FROM users u "+whereSQL+" ORDER BY lower(u.name),u.id", args...)
 }
 
 func attachmentFile(filename, contentType *string, sizeBytes *int64, sha256 *string) *AttachmentFile {
