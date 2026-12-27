@@ -1,5 +1,5 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { z } from "zod";
 
 import { FormActions } from "@components/form-actions";
@@ -11,10 +11,12 @@ import { Switch } from "@components/ui/switch";
 import { Textarea } from "@components/ui/textarea";
 import { ValidatedFormField } from "@components/validated-form-field";
 import { GroupPicker } from "@features/directory/groups/group-picker";
+import type { SaveLocation } from "@features/resources/queries";
 import { usePageFormExitGuard } from "@hooks/use-page-form-exit-guard";
-import type { GroupSummary, Location, LocationMutation } from "@lib/api";
+import type { GroupSummary, Location } from "@lib/api";
 
 import { EditableLocationImage, type LocationImageValue } from "./editable-image";
+import { useLocationImageUpload } from "./upload";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Name is required."),
@@ -38,11 +40,14 @@ export function LocationForm({
 }: {
   title: string;
   initial?: Location;
-  onSubmit: (body: LocationMutation, images: LocationImages) => Promise<number>;
+  onSubmit: (submission: SaveLocation) => Promise<Location>;
   onSuccess: (id: number) => void;
   onCancel: () => void;
 }) {
   const [error, setError] = useState<Error | null>(null);
+  const background = useLocationImageUpload("background");
+  const logo = useLocationImageUpload("logo");
+  const submission = useRef<AbortController | null>(null);
   const form = useForm({
     defaultValues: {
       name: initial?.name ?? "",
@@ -58,26 +63,45 @@ export function LocationForm({
     validators: { onDynamic: schema },
     onSubmit: async ({ value, formApi }) => {
       setError(null);
+      const controller = new AbortController();
+      const { signal } = controller;
+      submission.current = controller;
       try {
-        const id = await onSubmit(
-          {
+        const [backgroundID, logoID] = await Promise.all([
+          background.mutateAsync({ image: value.background, signal }),
+          logo.mutateAsync({ image: value.logo, signal }),
+        ]);
+        signal.throwIfAborted();
+        const location = await onSubmit({
+          body: {
             name: value.name.trim(),
             description: value.description.trim(),
             enabled: value.enabled,
             notes: value.notes,
             photo: value.photo,
             group_ids: value.groups.map((group) => group.id),
+            background_object_id: backgroundID,
+            logo_object_id: logoID,
           },
-          { background: value.background, logo: value.logo },
-        );
+          signal,
+        });
+        if (signal.aborted) return;
         formApi.reset(value);
-        onSuccess(id);
+        onSuccess(location.id);
       } catch (cause) {
+        if (signal.aborted) return;
+        controller.abort();
         setError(cause instanceof Error ? cause : new Error("Unable to save location."));
+      } finally {
+        submission.current = null;
       }
     },
   });
-  const exitGuard = usePageFormExitGuard({ form, onDiscard: onCancel });
+  const exitGuard = usePageFormExitGuard({
+    form,
+    onDiscard: onCancel,
+    cancelSubmission: () => submission.current?.abort(),
+  });
 
   return (
     <>
@@ -161,37 +185,12 @@ export function LocationForm({
           form={form}
           submitLabel={initial ? "Save" : "Create"}
           onCancel={exitGuard.requestDiscard}
+          canCancelWhileSubmitting={background.isPending || logo.isPending}
         />
       </PageShell>
       {exitGuard.dialog}
     </>
   );
-}
-
-export interface LocationImages {
-  background: LocationImageValue;
-  logo: LocationImageValue;
-}
-
-export async function uploadLocationImages(
-  images: LocationImages,
-  uploadBackground: (value: { file: File }) => Promise<number>,
-  uploadLogo: (value: { file: File }) => Promise<number>,
-): Promise<Pick<LocationMutation, "background_object_id" | "logo_object_id">> {
-  const [backgroundID, logoID] = await Promise.all([
-    imageObjectID(images.background, uploadBackground),
-    imageObjectID(images.logo, uploadLogo),
-  ]);
-  return { background_object_id: backgroundID, logo_object_id: logoID };
-}
-
-async function imageObjectID(
-  value: LocationImageValue,
-  upload: (value: { file: File }) => Promise<number>,
-): Promise<number | undefined> {
-  if (value.kind === "stored") return value.objectID;
-  if (value.kind === "upload") return upload({ file: value.file });
-  return undefined;
 }
 
 function locationImage(

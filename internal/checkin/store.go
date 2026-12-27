@@ -200,25 +200,19 @@ func (s *Store) CreateLocation(ctx context.Context, mutation LocationMutation) (
 func (s *Store) UpdateLocation(ctx context.Context, id int64, mutation LocationMutation) (*Location, error) {
 	var oldBackgroundObjectID, oldLogoObjectID *int64
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT background_object_id, logo_object_id FROM locations WHERE id=$1 FOR UPDATE`, id).
-			Scan(&oldBackgroundObjectID, &oldLogoObjectID); err != nil {
-			return postgres.GetError(err)
-		}
-		if err := s.validateLocationAttachments(ctx, tx, mutation.BackgroundObjectID, mutation.LogoObjectID); err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, `UPDATE locations SET name=$2, description=$3, enabled=$4, notes=$5,
+		err := tx.QueryRow(ctx, `UPDATE locations SET name=$2, description=$3, enabled=$4, notes=$5,
             photo=$6,
             background_app_id=CASE WHEN background_object_id IS NOT DISTINCT FROM $7::bigint THEN background_app_id WHEN $7::bigint IS NULL THEN NULL ELSE gen_random_uuid() END,
             logo_app_id=CASE WHEN logo_object_id IS NOT DISTINCT FROM $8::bigint THEN logo_app_id WHEN $8::bigint IS NULL THEN NULL ELSE gen_random_uuid() END,
-            background_object_id=$7, logo_object_id=$8, updated_at=now() WHERE id=$1`,
+            background_object_id=$7, logo_object_id=$8, updated_at=now() WHERE id=$1
+            RETURNING OLD.background_object_id, OLD.logo_object_id`,
 			id, mutation.Name, mutation.Description, mutation.Enabled, mutation.Notes, mutation.Photo,
-			mutation.BackgroundObjectID, mutation.LogoObjectID)
+			mutation.BackgroundObjectID, mutation.LogoObjectID).Scan(&oldBackgroundObjectID, &oldLogoObjectID)
 		if err != nil {
 			return postgres.MutationError(err)
 		}
-		if tag.RowsAffected() == 0 {
-			return fault.ErrNotFound
+		if err := s.validateLocationAttachments(ctx, tx, mutation.BackgroundObjectID, mutation.LogoObjectID); err != nil {
+			return err
 		}
 		return replaceLocationGroups(ctx, tx, id, mutation.GroupIDs)
 	})
@@ -316,16 +310,16 @@ func (s *Store) SetLocationLogo(ctx context.Context, locationID, objectID int64)
 func (s *Store) setLocationAttachment(ctx context.Context, locationID, objectID int64, prefix, column, appColumn string) error {
 	var oldObjectID *int64
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT `+column+` FROM locations WHERE id=$1 FOR UPDATE`, locationID).Scan(&oldObjectID); err != nil {
-			return postgres.GetError(err)
-		}
-		if err := s.requireImage(ctx, tx, objectID, prefix); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE locations SET `+appColumn+`=CASE WHEN `+column+` IS NOT DISTINCT FROM $2::bigint THEN `+appColumn+` ELSE gen_random_uuid() END, `+column+`=$2,updated_at=now() WHERE id=$1`, locationID, objectID); err != nil {
+		err := tx.QueryRow(ctx, `
+UPDATE locations
+SET `+appColumn+` = CASE WHEN `+column+` = $2 THEN `+appColumn+` ELSE gen_random_uuid() END,
+    `+column+` = $2, updated_at = now()
+WHERE id = $1
+RETURNING OLD.`+column, locationID, objectID).Scan(&oldObjectID)
+		if err != nil {
 			return postgres.MutationError(err)
 		}
-		return nil
+		return s.requireImage(ctx, tx, objectID, prefix)
 	})
 	if err != nil {
 		return err

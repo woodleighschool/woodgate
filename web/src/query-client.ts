@@ -20,6 +20,7 @@ export const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) => {
       if (mutation.meta?.inlineError || mutation.options.onError) return;
+      if (error instanceof DOMException && error.name === "AbortError") return;
       toast.add({
         title: error instanceof Error ? error.message : "Request Failed",
         type: "error",

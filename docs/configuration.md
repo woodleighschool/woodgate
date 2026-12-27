@@ -8,7 +8,7 @@ Environment variables use the `WOODGATE_` prefix. The example environment and Co
 | -------------------------------- | ---------------------------------------------------------- |
 | `WOODGATE_LISTEN`                | `:8080`                                                    |
 | `WOODGATE_URL`                   | Required public origin used by browsers and companion apps |
-| `WOODGATE_DATABASE_URL`          | Required PostgreSQL connection URL                         |
+| `WOODGATE_DATABASE_URL`          | Required connection URL for PostgreSQL 18 or later         |
 | `WOODGATE_LOG_LEVEL`             | `info`; also accepts `debug`, `warn`, or `error`           |
 | `WOODGATE_SESSION_COOKIE_SECURE` | `true`; disable only for local HTTP development            |
 | `WOODGATE_CORS_ALLOWED_ORIGINS`  | Optional comma-separated browser origins                   |
@@ -41,7 +41,7 @@ With the tenant GUID and both directory credentials configured, the server syncs
 
 ## Storage
 
-Bloby owns uploaded objects. Locations own their background and logo, and check-ins own their photo. Removing or replacing an attachment releases its object when no owner references it.
+Bloby owns uploaded objects. Locations own their background and logo, and check-ins own their photo. Removing or replacing an attachment releases its object when no owner references it. Cleanup also removes unattached images after 24 hours by default. Images shared with another location remain available.
 
 | Variable                          | Default or purpose                                              |
 | --------------------------------- | --------------------------------------------------------------- |

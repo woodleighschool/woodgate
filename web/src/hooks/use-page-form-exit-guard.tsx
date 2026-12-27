@@ -7,18 +7,21 @@ import { ConfirmDialog } from "@components/confirm-dialog";
 export function usePageFormExitGuard({
   form,
   onDiscard,
+  cancelSubmission,
   enabled = true,
 }: {
   form: AnyFormApi;
   onDiscard: () => unknown;
+  cancelSubmission?: () => void;
   enabled?: boolean;
 }) {
   const [discardRequested, setDiscardRequested] = useState(false);
   const allowExit = useRef(false);
+  const cancellable = cancelSubmission !== undefined;
   // Router blockers run outside render, so read the form store when the exit is attempted.
   const hasUnsavedChanges = useCallback(
-    () => enabled && !form.state.isDefaultValue,
-    [enabled, form],
+    () => enabled && (!form.state.isDefaultValue || (cancellable && form.state.isSubmitting)),
+    [cancellable, enabled, form],
   );
   const shouldBlockNavigation = useCallback<ShouldBlockFn>(
     ({ current, next }) =>
@@ -67,6 +70,7 @@ export function usePageFormExitGuard({
       confirmLabel="Discard Changes"
       variant="destructive"
       onConfirm={() => {
+        cancelSubmission?.();
         if (navigationBlocked) {
           void runWithoutPrompt(() => blocker.proceed?.());
           return;

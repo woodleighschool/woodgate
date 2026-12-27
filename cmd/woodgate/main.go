@@ -257,8 +257,12 @@ func storageConfig(cfg config.Config) bloby.Config {
 		File: bloby.FileConfig{Root: cfg.StorageFileRoot, BaseURL: cfg.ServerURL, CapabilityKeyHex: cfg.StorageCapabilityKey},
 		S3:   bloby.S3Config{Bucket: cfg.StorageS3Bucket, Region: cfg.StorageS3Region, Endpoint: cfg.StorageS3Endpoint, AccessKey: cfg.StorageS3AccessKey, SecretKey: cfg.StorageS3SecretKey, PathStyle: cfg.StorageS3PathStyle},
 
-		// Backgrounds and logos are a library locations pick from; only check-in photos need a reference.
-		ReferencedPrefixes: []string{checkin.PhotoObjectPrefix}}
+		ReferencedPrefixes: []string{
+			checkin.PhotoObjectPrefix,
+			checkin.BackgroundObjectPrefix,
+			checkin.LogoObjectPrefix,
+		},
+	}
 }
 
 type starter func(context.Context) (func(), error)

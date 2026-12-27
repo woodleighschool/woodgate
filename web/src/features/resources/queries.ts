@@ -5,10 +5,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { UploadRequest } from "@woodleighschool/bloby-client";
 
 import { toast } from "@components/ui/toast";
-import { useUpload } from "@hooks/use-upload";
 import type {
   ApiError,
   Definition,
@@ -18,7 +16,6 @@ import type {
   CheckinCreate,
   CheckinMutation,
   CheckinAttachmentObjectView,
-  CheckinDirectUploadTarget,
   GroupSummary,
   ListCheckinsData,
   ListCheckinAvailableLocationsData,
@@ -36,10 +33,8 @@ import type {
   Page,
 } from "@lib/api";
 import {
-  createLocationBackgroundUpload,
   createCheckin,
   createLocation,
-  createLocationLogoUpload,
   createAuthzRole,
   deleteLocation,
   deleteAuthzRole,
@@ -154,10 +149,13 @@ export function locationQueryOptions(id: number) {
   });
 }
 
+export type SaveLocation = { body: LocationMutation; signal: AbortSignal };
+
 export function useCreateLocation() {
   const queryClient = useQueryClient();
-  return useMutation<Location, ApiError, LocationMutation>({
-    mutationFn: (body) => unwrap(createLocation({ body })),
+  return useMutation<Location, ApiError, SaveLocation>({
+    meta: { inlineError: true },
+    mutationFn: ({ body, signal }) => unwrap(createLocation({ body, signal })),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: keys.locations }),
@@ -170,8 +168,9 @@ export function useCreateLocation() {
 
 export function useUpdateLocation(id: number) {
   const queryClient = useQueryClient();
-  return useMutation<Location, ApiError, LocationMutation>({
-    mutationFn: (body) => unwrap(updateLocation({ path: { id }, body })),
+  return useMutation<Location, ApiError, SaveLocation>({
+    meta: { inlineError: true },
+    mutationFn: ({ body, signal }) => unwrap(updateLocation({ path: { id }, body, signal })),
     onSuccess: async (location) => {
       queryClient.setQueryData([...keys.locations, "detail", id], location);
       await Promise.all([
@@ -198,15 +197,6 @@ export function useDeleteLocation() {
   });
 }
 
-function directUploadRequest({ upload }: CheckinDirectUploadTarget): UploadRequest {
-  if (upload.strategy !== "direct-put") {
-    throw new Error("Location images require a direct upload.");
-  }
-  return upload;
-}
-
-type LocationImageUploadVariables = { file: File };
-
 export function useLocationBackgrounds(enabled = true) {
   const query = baseListParams({}, { defaultPerPage: MAX_PAGE_SIZE });
   return useQuery<Page<CheckinAttachmentObjectView>, ApiError>({
@@ -222,30 +212,6 @@ export function useLocationLogos(enabled = true) {
     queryKey: [...keys.locationLogos, "list", query],
     queryFn: ({ signal }) => unwrap(listLocationLogos({ query, signal })),
     enabled,
-  });
-}
-
-export function useUploadLocationBackground() {
-  return useUploadLocationImage("background");
-}
-
-export function useUploadLocationLogo() {
-  return useUploadLocationImage("logo");
-}
-
-function useUploadLocationImage(kind: "background" | "logo") {
-  const createUpload =
-    kind === "background" ? createLocationBackgroundUpload : createLocationLogoUpload;
-  const label = kind === "background" ? "Background" : "Logo";
-
-  return useUpload<CheckinDirectUploadTarget, number, LocationImageUploadVariables>({
-    mutationKey: ["location-image-upload", kind],
-    loadingText: `Uploading ${label}`,
-    successText: `${label} Uploaded`,
-    createIntent: ({ file }, content, signal) =>
-      unwrap(createUpload({ body: { filename: file.name, ...content }, signal })),
-    uploadRequest: directUploadRequest,
-    completeUpload: (intent) => Promise.resolve(intent.object_id),
   });
 }
 
