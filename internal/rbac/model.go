@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/woodleighschool/goodies/auth/authz"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
 
 	"github.com/woodleighschool/woodgate/internal/fault"
 	"github.com/woodleighschool/woodgate/internal/openapischema"

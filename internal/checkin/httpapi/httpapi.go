@@ -11,10 +11,10 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
-	"github.com/woodleighschool/goodies/auth/authn"
-	"github.com/woodleighschool/goodies/auth/authz"
-	authhttp "github.com/woodleighschool/goodies/auth/http"
-	authhuma "github.com/woodleighschool/goodies/auth/huma"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
+	authhttp "github.com/woodleighschool/goodies/auth/v3/http"
+	authhuma "github.com/woodleighschool/goodies/auth/v3/huma"
 	"github.com/woodleighschool/goodies/bloby"
 	blobyhuma "github.com/woodleighschool/goodies/bloby/huma"
 

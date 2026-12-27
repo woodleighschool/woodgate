@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/woodleighschool/goodies/auth/authz"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
 
 	"github.com/woodleighschool/woodgate/internal/fault"
 	"github.com/woodleighschool/woodgate/internal/testutil/testdb"
