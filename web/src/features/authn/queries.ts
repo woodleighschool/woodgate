@@ -4,8 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import { firstAccessiblePath } from "@components/layout/nav-config";
 import { accountQueryOptions } from "@features/account/query-options";
 import type { ApiError, Principal, SessionBody, SessionCreateInputBody } from "@lib/api";
-import { createSession, deleteSession, getSession, unwrap } from "@lib/api";
-import { sessionTransport } from "@lib/session";
+import { createSession, deleteSession, getSession, resetSessionRequests, unwrap } from "@lib/api";
 
 export type CurrentUser = NonNullable<SessionBody["user"]>;
 
@@ -31,7 +30,7 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => unwrap(deleteSession()),
     onSuccess: async () => {
-      sessionTransport.renew();
+      resetSessionRequests();
       queryClient.clear();
       await router.navigate({ to: "/login", ignoreBlocker: true });
     },
@@ -45,7 +44,7 @@ export function useLogin() {
     mutationFn: (body) => unwrap(createSession({ body })),
     meta: { inlineError: true },
     onSuccess: async () => {
-      sessionTransport.renew();
+      resetSessionRequests();
       await queryClient.invalidateQueries({ queryKey: sessionQueryOptions.queryKey });
       const account = await queryClient.query(accountQueryOptions);
       await router.navigate({ to: firstAccessiblePath(account) ?? "/account" });

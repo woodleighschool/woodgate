@@ -14,7 +14,6 @@ import type {
   Role,
   RoleMutation,
 } from "@lib/api-client/types.gen";
-import { sessionTransport } from "@lib/session";
 
 export * from "@lib/api-client/sdk.gen";
 export type * from "@lib/api-client/types.gen";
@@ -40,20 +39,37 @@ export interface Page<T> {
 
 client.setConfig({
   credentials: "same-origin",
-  fetch: sessionTransport.fetch,
   querySerializer: { array: { style: "form", explode: false } },
 });
 
-client.interceptors.request.use((request) => {
+let unauthorizedHandler: (() => void) | undefined;
+let sessionRequests = new WeakSet<Request>();
+
+export function setUnauthorizedHandler(handler: () => void): void {
+  unauthorizedHandler = handler;
+}
+
+// A late 401 from before login or logout must not expire the new session.
+export function resetSessionRequests(): void {
+  sessionRequests = new WeakSet();
+}
+
+client.interceptors.request.use((request, { url }) => {
   if (!request.headers.has("Accept")) {
     request.headers.set("Accept", "application/json");
   }
+  const isLogin = request.method === "POST" && url === "/api/session";
+  if (!isLogin) sessionRequests.add(request);
   return request;
 });
 
-export function setUnauthorizedHandler(handler: () => void): void {
-  sessionTransport.onExpired(handler);
-}
+client.interceptors.response.use((response, request) => {
+  if (response.status === 401 && sessionRequests.has(request)) {
+    resetSessionRequests();
+    unauthorizedHandler?.();
+  }
+  return response;
+});
 
 export class ApiError extends Error {
   readonly status: number;
