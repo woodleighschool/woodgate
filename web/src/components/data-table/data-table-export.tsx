@@ -57,7 +57,8 @@ export function DataTableExport<TData extends DataTableRowData>({
           }),
         ),
       };
-      const csv = Papa.unparse(exportData);
+      // Papa's default pattern misses formulae in multiline cells.
+      const csv = Papa.unparse(exportData, { escapeFormulae: /^[=+@\-\t\r\n]/ });
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
