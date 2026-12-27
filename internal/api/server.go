@@ -266,6 +266,16 @@ func humaConfig(version string) huma.Config {
 	cfg.SchemasPath = ""
 	cfg.CreateHooks = nil
 
+	// Huma includes the underlying error in unexpected failure responses.
+	cfg.Transformers = append(cfg.Transformers, func(_ huma.Context, _ string, body any) (any, error) {
+		if problem, ok := body.(*huma.ErrorModel); ok && problem.Status >= http.StatusInternalServerError {
+			public := *problem
+			public.Errors = nil
+			return &public, nil
+		}
+		return body, nil
+	})
+
 	cfg.Components = &huma.Components{
 		Schemas: huma.NewMapRegistry("#/components/schemas/", schemaNamer),
 		SecuritySchemes: map[string]*huma.SecurityScheme{

@@ -41,7 +41,7 @@ func MutationError(err error) error {
 	case pgerrcode.InvalidTextRepresentation,
 		pgerrcode.NotNullViolation,
 		pgerrcode.CheckViolation:
-		return fmt.Errorf("%w: %w", fault.ErrInvalidInput, err)
+		return fault.ErrInvalidInput
 	}
 	return err
 }

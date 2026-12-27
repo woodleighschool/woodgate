@@ -6,12 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/humatest"
+	"github.com/jackc/pgerrcode"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/woodleighschool/goodies/listing"
 	"github.com/woodleighschool/woodgate/internal/fault"
+	"github.com/woodleighschool/woodgate/internal/postgres"
 )
 
 func TestResourceMutationErrorMapping(t *testing.T) {
@@ -54,40 +59,42 @@ func TestResourceMutationErrorOmitsNotFoundDetail(t *testing.T) {
 	}
 }
 
-func TestHandlerErrorLogsInternalErrors(t *testing.T) {
-	var buf bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&buf, nil))
-	err := errors.New("database unavailable")
-
-	got := HandlerError(context.Background(), logger, "list-users", err, "user_id", int64(7))
-	if !errors.Is(got, err) {
-		t.Fatalf("HandlerError returned %v, want original error", got)
-	}
-
-	line := buf.String()
-	for _, want := range []string{
-		`"msg":"api handler failed"`,
-		`"operation":"list-users"`,
-		`"status":500`,
-		`"user_id":7`,
-		`"err":"database unavailable"`,
+func TestResourceErrorsKeepDiagnosticsOutOfResponses(t *testing.T) {
+	violation := &pgconn.PgError{Code: pgerrcode.CheckViolation, Message: "private constraint"}
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		detail string
+	}{
+		{"unexpected failure", errors.New("private database error"), http.StatusInternalServerError, ""},
+		{"constraint", postgres.MutationError(violation), http.StatusBadRequest, "invalid input"},
+		{"validation", fmt.Errorf("%w: invalid name", fault.ErrInvalidInput), http.StatusBadRequest, "invalid name"},
 	} {
-		if !strings.Contains(line, want) {
-			t.Fatalf("log line %q does not contain %s", line, want)
-		}
-	}
-}
-
-func TestHandlerErrorDoesNotLogClientErrors(t *testing.T) {
-	var buf bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&buf, nil))
-
-	err := huma.Error404NotFound("missing")
-	if got := HandlerError(context.Background(), logger, "get-user", err); !errors.Is(got, err) {
-		t.Fatalf("HandlerError returned %v, want original error", got)
-	}
-	if buf.Len() != 0 {
-		t.Fatalf("client error logged: %s", buf.String())
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&logs, nil))
+			_, api := humatest.New(t, humaConfig("test"))
+			huma.Get(api, "/users", func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+				return nil, ResourceError(ctx, logger, "list-users", "user", tc.err, "user_id", 7)
+			})
+			res := api.Get("/users")
+			if res.Code != tc.status || strings.Contains(res.Body.String(), "private") {
+				t.Fatalf("response = %d %s", res.Code, res.Body)
+			}
+			if tc.status == http.StatusInternalServerError {
+				for _, want := range []string{`"operation":"list-users"`, `"user_id":7`, `"err":"private database error"`} {
+					if !strings.Contains(logs.String(), want) {
+						t.Errorf("log %q does not contain %s", logs.String(), want)
+					}
+				}
+			} else if logs.Len() != 0 {
+				t.Errorf("client error logged: %s", logs.String())
+			}
+			if tc.detail != "" && !strings.Contains(res.Body.String(), tc.detail) {
+				t.Errorf("missing validation detail in %s", res.Body)
+			}
+		})
 	}
 }
 
