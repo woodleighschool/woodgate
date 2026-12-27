@@ -379,6 +379,13 @@ VALUES ('entra','group-checkin','Check-in Group') RETURNING id`).Scan(&groupID);
 	if count != 1 || len(items) != 1 || items[0].ID != created.ID {
 		t.Fatalf("check-ins = %+v count=%d, want created check-in", items, count)
 	}
+	if _, err := service.UpdateLocation(ctx, location.ID, LocationMutation{Name: "Reception", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	people, err = service.ListStationPeople(ctx, location.ID)
+	if err != nil || len(people) != 2 {
+		t.Fatalf("people after clearing groups = %+v, error = %v", people, err)
+	}
 }
 
 func assertLocationRelationProjections(

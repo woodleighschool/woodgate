@@ -89,6 +89,10 @@ INSERT INTO directory_group_memberships (user_id, group_id) VALUES ($1, $2)`, no
 	if err != nil || count != 0 || len(withoutRole) != 0 {
 		t.Fatalf("no-access users = %+v count %d error %v", withoutRole, count, err)
 	}
+	group, err = store.UpdateGroup(ctx, groupID, GroupMutation{})
+	if err != nil || len(group.Roles) != 0 {
+		t.Fatalf("group after clearing roles = %+v, error = %v", group, err)
+	}
 }
 
 func assertRoleSummaries(t *testing.T, ctx context.Context, users *UserService, roleID int64) {

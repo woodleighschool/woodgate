@@ -94,6 +94,50 @@ VALUES ($1, $2)`, userID, groupID); err != nil {
 	}
 }
 
+func TestUpdateRoleReconcilesPermissions(t *testing.T) {
+	db, ctx := testdb.Open(t)
+	store := NewStore(db)
+	mutation := RoleMutation{Key: "office", Name: "Office", Permissions: map[authz.Resource]authz.Access{
+		ResourceUsers: authz.View, ResourceGroups: authz.View, ResourceLocations: authz.Edit,
+	}}
+	role, err := store.CreateRole(ctx, mutation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userGrantVersion := func() string {
+		t.Helper()
+		var version string
+		if err := db.QueryRow(ctx, `SELECT xmin::text FROM authz_role_permissions WHERE role_id = $1 AND resource = $2`,
+			role.ID, ResourceUsers).Scan(&version); err != nil {
+			t.Fatal(err)
+		}
+		return version
+	}
+	before := userGrantVersion()
+	mutation.Permissions[ResourceGroups] = authz.Edit
+	mutation.Permissions[ResourceLocations] = authz.None
+	if _, err := store.UpdateRole(ctx, role.ID, mutation); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.GetRole(ctx, role.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Permissions) != 2 || got.Permissions[ResourceUsers] != authz.View || got.Permissions[ResourceGroups] != authz.Edit {
+		t.Fatalf("permissions = %v", got.Permissions)
+	}
+	if userGrantVersion() != before {
+		t.Fatal("unchanged permission was rewritten")
+	}
+	mutation.Permissions = nil
+	if _, err := store.UpdateRole(ctx, role.ID, mutation); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.GetRole(ctx, role.ID); err != nil || len(got.Permissions) != 0 {
+		t.Fatalf("cleared role = %+v, error = %v", got, err)
+	}
+}
+
 func TestBuiltinRoleCannotBeChangedOrDeleted(t *testing.T) {
 	database, ctx := testdb.Open(t)
 	store := NewStore(database)

@@ -231,34 +231,25 @@ WHEN NOT MATCHED BY SOURCE AND u.source = $1::directory_source AND u.deleted_at 
 }
 
 func reconcileGroupMembershipSnapshot(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, `
-DELETE FROM directory_group_memberships membership
-USING users, directory_groups groups
-WHERE membership.user_id = users.id
-  AND membership.group_id = groups.id
-  AND users.source = $1::directory_source
-  AND groups.source = $1::directory_source`, string(SourceEntra)); err != nil {
-		return err
-	}
-
 	_, err := tx.Exec(ctx, `
 WITH current_users AS (
-    SELECT DISTINCT ON (external_id)
-        external_id,
-        group_external_ids
+    SELECT DISTINCT ON (external_id) external_id, group_external_ids
     FROM directory_user_snapshot
     ORDER BY external_id, position DESC
+), desired AS (
+    SELECT DISTINCT u.id AS user_id, g.id AS group_id
+    FROM current_users snapshot
+    JOIN users u ON u.source = $1 AND u.external_id = snapshot.external_id
+    CROSS JOIN LATERAL unnest(snapshot.group_external_ids) AS member(external_id)
+    JOIN directory_groups g ON g.source = $1 AND g.external_id = member.external_id
 )
-INSERT INTO directory_group_memberships (user_id, group_id)
-SELECT DISTINCT users.id, groups.id
-FROM current_users snapshot
-CROSS JOIN LATERAL unnest(snapshot.group_external_ids) AS membership(group_external_id)
-JOIN users
-  ON users.source = $1::directory_source
- AND users.external_id = snapshot.external_id
-JOIN directory_groups groups
-  ON groups.source = $1::directory_source
- AND groups.external_id = membership.group_external_id
-ON CONFLICT DO NOTHING`, string(SourceEntra))
+MERGE INTO directory_group_memberships m
+USING desired d ON (m.user_id, m.group_id) = (d.user_id, d.group_id)
+WHEN NOT MATCHED BY TARGET THEN
+    INSERT (user_id, group_id) VALUES (d.user_id, d.group_id)
+WHEN NOT MATCHED BY SOURCE
+    AND m.user_id IN (SELECT id FROM users WHERE source = $1)
+    AND m.group_id IN (SELECT id FROM directory_groups WHERE source = $1)
+    THEN DELETE`, string(SourceEntra))
 	return err
 }

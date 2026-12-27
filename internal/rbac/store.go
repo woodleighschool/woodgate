@@ -128,9 +128,7 @@ func (store *Store) DeleteRole(ctx context.Context, id int64) error {
 }
 
 func replacePermissions(ctx context.Context, tx pgx.Tx, roleID int64, permissions map[authz.Resource]authz.Access) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM authz_role_permissions WHERE role_id = $1`, roleID); err != nil {
-		return err
-	}
+	levels := make(map[authz.Resource]int16, len(permissions))
 	for resource, access := range permissions {
 		if access == authz.None {
 			continue
@@ -139,13 +137,20 @@ func replacePermissions(ctx context.Context, tx pgx.Tx, roleID int64, permission
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `
-INSERT INTO authz_role_permissions (role_id, resource, access)
-VALUES ($1, $2, $3)`, roleID, resource, level); err != nil {
-			return postgres.MutationError(err)
-		}
+		levels[resource] = level
 	}
-	return nil
+	_, err := tx.Exec(ctx, `
+WITH desired AS (
+    SELECT key AS resource, value::smallint AS access FROM jsonb_each_text($2::jsonb)
+), removed AS (
+    DELETE FROM authz_role_permissions p
+    WHERE p.role_id = $1 AND NOT EXISTS (SELECT FROM desired d WHERE d.resource = p.resource)
+)
+INSERT INTO authz_role_permissions AS p (role_id, resource, access)
+SELECT $1, resource, access FROM desired
+ON CONFLICT (role_id, resource) DO UPDATE SET access = EXCLUDED.access
+WHERE p.access <> EXCLUDED.access`, roleID, levels)
+	return postgres.MutationError(err)
 }
 
 func (store *Store) attachPermissions(ctx context.Context, roles []Role) error {

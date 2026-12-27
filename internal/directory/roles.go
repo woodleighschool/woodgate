@@ -115,27 +115,25 @@ ORDER BY membership.group_id, role.builtin DESC, lower(role.name), role.id`, ids
 }
 
 func replaceUserRoles(ctx context.Context, tx pgx.Tx, userID int64, roleIDs []int64) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM authz_user_roles WHERE user_id = $1`, userID); err != nil {
-		return postgres.MutationError(err)
-	}
-	if len(roleIDs) == 0 {
-		return nil
-	}
 	_, err := tx.Exec(ctx, `
+WITH removed AS (
+    DELETE FROM authz_user_roles
+    WHERE user_id = $1 AND role_id <> ALL(COALESCE($2::bigint[], '{}'))
+)
 INSERT INTO authz_user_roles (user_id, role_id)
-SELECT $1, unnest($2::bigint[])`, userID, roleIDs)
+SELECT $1, unnest($2::bigint[])
+ON CONFLICT DO NOTHING`, userID, roleIDs)
 	return postgres.MutationError(err)
 }
 
 func replaceGroupRoles(ctx context.Context, tx pgx.Tx, groupID int64, roleIDs []int64) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM authz_group_roles WHERE group_id = $1`, groupID); err != nil {
-		return postgres.MutationError(err)
-	}
-	if len(roleIDs) == 0 {
-		return nil
-	}
 	_, err := tx.Exec(ctx, `
+WITH removed AS (
+    DELETE FROM authz_group_roles
+    WHERE group_id = $1 AND role_id <> ALL(COALESCE($2::bigint[], '{}'))
+)
 INSERT INTO authz_group_roles (group_id, role_id)
-SELECT $1, unnest($2::bigint[])`, groupID, roleIDs)
+SELECT $1, unnest($2::bigint[])
+ON CONFLICT DO NOTHING`, groupID, roleIDs)
 	return postgres.MutationError(err)
 }

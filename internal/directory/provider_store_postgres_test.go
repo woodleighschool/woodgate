@@ -202,6 +202,43 @@ func TestSyncRestoresDeletedMember(t *testing.T) {
 	}
 }
 
+func TestEntraSyncRemovesOnlyEntraMemberships(t *testing.T) {
+	db, ctx := testdb.Open(t)
+	store := NewStore(db)
+	snapshot := graph.Snapshot{
+		TenantID: testTenantID,
+		Groups:   []graph.Group{{ExternalID: "team", DisplayName: "Team"}},
+		Users: []graph.User{{
+			ExternalID: "member", UserPrincipalName: "member@example.invalid", Enabled: true,
+			GroupExternalIDs: []string{"team", "team"},
+		}},
+	}
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	var localID int64
+	if err := db.QueryRow(ctx, `WITH account AS (
+    INSERT INTO users (email, name) VALUES ('local@example.invalid', 'Local') RETURNING id
+)
+INSERT INTO directory_group_memberships (user_id, group_id)
+SELECT account.id, m.group_id FROM account CROSS JOIN directory_group_memberships m
+RETURNING user_id`).Scan(&localID); err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot.Users[0].GroupExternalIDs = nil
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	var members []int64
+	if err := db.QueryRow(ctx, `SELECT array_agg(user_id) FROM directory_group_memberships`).Scan(&members); err != nil {
+		t.Fatal(err)
+	}
+	if len(members) != 1 || members[0] != localID {
+		t.Fatalf("remaining members = %v, want only local account %d", members, localID)
+	}
+}
+
 func TestApplyEntraSnapshotReconcilesUsersAndGroups(t *testing.T) {
 	database, ctx := testdb.Open(t)
 	store := NewStore(database)
@@ -236,6 +273,7 @@ func TestApplyEntraSnapshotReconcilesUsersAndGroups(t *testing.T) {
 		t.Fatalf("apply first snapshot: %v", err)
 	}
 
+	before := membershipVersion(t, store, "u-alice", "g-ops")
 	second := graph.Snapshot{
 		TenantID: testTenantID,
 
@@ -251,6 +289,10 @@ func TestApplyEntraSnapshotReconcilesUsersAndGroups(t *testing.T) {
 	}
 	if err := store.ApplyEntraSnapshot(ctx, second); err != nil {
 		t.Fatalf("apply second snapshot: %v", err)
+	}
+
+	if before != membershipVersion(t, store, "u-alice", "g-ops") {
+		t.Fatal("unchanged group membership was rewritten")
 	}
 
 	var name, department string
@@ -282,6 +324,20 @@ WHERE users.source = 'entra' AND users.external_id = 'u-bob'`).Scan(&bobMembersh
 	if bobMemberships != 0 {
 		t.Fatalf("Bob membership count = %d, want 0", bobMemberships)
 	}
+}
+
+func membershipVersion(t *testing.T, store *Store, userExternalID, groupExternalID string) string {
+	t.Helper()
+	var version string
+	if err := store.pool.QueryRow(t.Context(), `
+SELECT m.xmin::text
+FROM directory_group_memberships m
+JOIN users u ON u.id = m.user_id
+JOIN directory_groups g ON g.id = m.group_id
+WHERE u.external_id = $1 AND g.external_id = $2`, userExternalID, groupExternalID).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	return version
 }
 
 func TestApplyEntraSnapshotKeepsReplacedEntraObjectsDistinct(t *testing.T) {
@@ -424,8 +480,8 @@ func TestSetRolesByEmailDistinguishesCaseDistinctIdentities(t *testing.T) {
 	if err != nil {
 		t.Fatalf("assign role: %v", err)
 	}
-	if granted.ExternalID != "lower" {
-		t.Fatalf("granted identity = %q, want lower", granted.ExternalID)
+	if granted.ExternalID != "lower" || len(granted.Roles) != 1 || granted.Roles[0].ID != adminID {
+		t.Fatalf("role assignment = %q, %+v", granted.ExternalID, granted.Roles)
 	}
 	var otherRoleCount int
 	if err := database.QueryRow(ctx, `
@@ -435,5 +491,9 @@ JOIN users ON users.id = roles.user_id WHERE users.external_id = 'upper'`).Scan(
 	}
 	if otherRoleCount != 0 {
 		t.Fatalf("case-distinct identity received %d roles", otherRoleCount)
+	}
+	cleared, err := service.SetRolesByEmail(ctx, granted.Email, nil)
+	if err != nil || len(cleared.Roles) != 0 {
+		t.Fatalf("user after clearing roles = %+v, error = %v", cleared, err)
 	}
 }

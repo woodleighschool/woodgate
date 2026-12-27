@@ -223,15 +223,15 @@ func (s *Store) UpdateLocation(ctx context.Context, id int64, mutation LocationM
 }
 
 func replaceLocationGroups(ctx context.Context, tx pgx.Tx, locationID int64, groupIDs []int64) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM location_directory_groups WHERE location_id=$1`, locationID); err != nil {
-		return err
-	}
-	for _, groupID := range groupIDs {
-		if _, err := tx.Exec(ctx, `INSERT INTO location_directory_groups (location_id, group_id) VALUES ($1,$2)`, locationID, groupID); err != nil {
-			return postgres.MutationError(err)
-		}
-	}
-	return nil
+	_, err := tx.Exec(ctx, `
+WITH removed AS (
+    DELETE FROM location_directory_groups
+    WHERE location_id = $1 AND group_id <> ALL(COALESCE($2::bigint[], '{}'))
+)
+INSERT INTO location_directory_groups (location_id, group_id)
+SELECT $1, unnest($2::bigint[])
+ON CONFLICT DO NOTHING`, locationID, groupIDs)
+	return postgres.MutationError(err)
 }
 
 func (s *Store) DeleteLocation(ctx context.Context, id int64) error {
