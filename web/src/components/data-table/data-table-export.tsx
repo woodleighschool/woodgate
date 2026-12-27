@@ -8,21 +8,10 @@ import { toast } from "@components/ui/toast";
 
 type CSVValue = string | number | boolean | null | undefined;
 
-export interface DataTableExportData {
-  fields: string[];
-  data: CSVValue[][];
-}
-
-export interface DataTableExportColumn<TData extends DataTableRowData> {
-  header: string;
-  value: (row: TData) => CSVValue;
-}
-
 export interface DataTableExportOptions<TData extends DataTableRowData> {
   filename: string;
-  columns: DataTableExportColumn<TData>[];
-  loadRows?: () => Promise<TData[]>;
-  serializeRows?: (rows: TData[]) => DataTableExportData;
+  columns: { header: string; value: (row: TData) => CSVValue }[];
+  loadRows: () => Promise<TData[]>;
 }
 
 export function DataTableExport<TData extends DataTableRowData>({
@@ -39,23 +28,11 @@ export function DataTableExport<TData extends DataTableRowData>({
     setIsExporting(true);
 
     try {
-      const selectedRows = table.getSelectedRowModel().rows;
-      const rows =
-        selectedRows.length > 0
-          ? selectedRows.map((row) => row.original)
-          : options.loadRows
-            ? await options.loadRows()
-            : table.getFilteredRowModel().rows.map((row) => row.original);
-
+      const rows = await options.loadRows();
       const { default: Papa } = await import("papaparse");
-      const exportData = options.serializeRows?.(rows) ?? {
+      const exportData = {
         fields: options.columns.map((column) => column.header),
-        data: rows.map((row) =>
-          options.columns.map((column) => {
-            const value = column.value(row);
-            return value ?? "";
-          }),
-        ),
+        data: rows.map((row) => options.columns.map((column) => column.value(row) ?? "")),
       };
       // Papa's default pattern misses formulae in multiline cells.
       const csv = Papa.unparse(exportData, { escapeFormulae: /^[=+@\-\t\r\n]/ });

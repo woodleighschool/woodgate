@@ -66,21 +66,18 @@ const columns: DataTableColumnDef<Checkin>[] = [
         {checkinPersonLabel(row.original.person)}
       </TextLink>
     ),
-    meta: { label: "Person" },
   },
   {
     id: "department",
     accessorFn: (checkin) => checkin.person.department,
     header: "Department",
     cell: ({ row }) => nonEmpty(row.original.person.department) ?? "-",
-    meta: { label: "Department" },
   },
   {
     id: "location",
     accessorFn: (checkin) => checkin.location.name,
     header: "Location",
     cell: ({ row }) => row.original.location.name,
-    meta: { label: "Location" },
   },
   {
     id: "direction",
@@ -91,7 +88,6 @@ const columns: DataTableColumnDef<Checkin>[] = [
         {checkinDirectionMetadata(row.original.direction).name}
       </Badge>
     ),
-    meta: { label: "Direction" },
   },
   {
     id: "occurred_at",
@@ -100,7 +96,6 @@ const columns: DataTableColumnDef<Checkin>[] = [
     cell: ({ row }) => (
       <time dateTime={row.original.occurred_at}>{formatDateTime(row.original.occurred_at)}</time>
     ),
-    meta: { label: "Time" },
   },
 ];
 
@@ -167,16 +162,11 @@ export function CheckinListPage() {
         }
       />
       <ResourceDataTable
-        data={query.data?.items}
-        count={query.data?.count ?? 0}
+        query={query}
         columns={columns}
         tableSearch={tableSearch}
         exportOptions={exportOptions}
         onRowClick={(checkin) => void navigate({ to: "/checkins/$id", params: { id: checkin.id } })}
-        loading={query.isLoading}
-        pending={query.isPlaceholderData}
-        error={query.error}
-        onRetry={() => void query.refetch()}
         icon={<ClipboardCheck />}
         emptyTitle="Check-ins"
         emptyDescription="Check-in activity appears here."

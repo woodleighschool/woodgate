@@ -11,8 +11,6 @@ import { TableSurface } from "@components/data-table/table-surface";
 import {
   dataTableFeatures,
   type DataTableColumnDef,
-  type DataTableOptions,
-  type DataTableRow,
   type DataTableRowData,
 } from "@components/data-table/types";
 import {
@@ -23,7 +21,6 @@ import {
   TableHeader,
   TableRow,
 } from "@components/ui/table";
-import { cn } from "@lib/utils";
 
 interface DataTableStaticProps<
   TData extends DataTableRowData,
@@ -32,9 +29,6 @@ interface DataTableStaticProps<
   data: TData[];
   empty?: React.ReactNode;
   heading?: React.ReactNode;
-  getRowCanExpand?: DataTableOptions<TData>["getRowCanExpand"];
-  getRowId?: DataTableOptions<TData>["getRowId"];
-  renderSubRow?: (row: DataTableRow<TData>) => React.ReactNode;
 }
 
 // Presentational table for nested/local row sets (no pagination, no URL state).
@@ -45,18 +39,12 @@ export function DataTableStatic<TData extends DataTableRowData>({
   data,
   empty,
   heading,
-  getRowCanExpand,
-  getRowId,
-  renderSubRow,
-  className,
   ...props
 }: DataTableStaticProps<TData>) {
   const table = useTable({
     features: dataTableFeatures,
     data,
     columns,
-    getRowCanExpand,
-    getRowId,
     defaultColumn: DATA_TABLE_DEFAULT_COLUMN,
     enableColumnResizing: true,
     columnResizeMode: "onChange",
@@ -66,7 +54,6 @@ export function DataTableStatic<TData extends DataTableRowData>({
     <TableSurface
       heading={heading}
       empty={table.getRowModel().rows.length ? undefined : empty}
-      className={cn(className)}
       {...props}
     >
       <Table className="block" style={{ width: `max(100%, ${table.getTotalSize()}px)` }}>
@@ -92,35 +79,21 @@ export function DataTableStatic<TData extends DataTableRowData>({
           ))}
         </TableHeader>
         <TableBody className="block">
-          {table.getRowModel().rows.length
-            ? table.getRowModel().rows.map((row) => (
-                <React.Fragment key={row.id}>
-                  <TableRow className="group/row flex w-full">
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell
-                        key={cell.id}
-                        style={getDataTableColumnStyle(cell.column)}
-                        className="flex min-h-9 min-w-0 items-center overflow-hidden py-0"
-                      >
-                        <DataTableCellContent>
-                          <table.FlexRender cell={cell} />
-                        </DataTableCellContent>
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                  {row.getCanExpand() && row.getIsExpanded() && renderSubRow ? (
-                    <TableRow className="flex w-full hover:bg-transparent">
-                      <TableCell
-                        colSpan={row.getVisibleCells().length}
-                        className="w-full max-w-none flex-1 border-b bg-muted/20 p-0"
-                      >
-                        {renderSubRow(row)}
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </React.Fragment>
-              ))
-            : null}
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.id} className="group/row flex w-full">
+              {row.getVisibleCells().map((cell) => (
+                <TableCell
+                  key={cell.id}
+                  style={getDataTableColumnStyle(cell.column)}
+                  className="flex min-h-9 min-w-0 items-center overflow-hidden py-0"
+                >
+                  <DataTableCellContent>
+                    <table.FlexRender cell={cell} />
+                  </DataTableCellContent>
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
         </TableBody>
       </Table>
     </TableSurface>

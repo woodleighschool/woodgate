@@ -22,13 +22,12 @@ interface PermissionRow {
 }
 
 const columns: DataTableColumnDef<PermissionRow>[] = [
-  { id: "label", accessorKey: "label", header: "Resource", meta: { label: "Resource" } },
+  { id: "label", accessorKey: "label", header: "Resource" },
   {
     id: "level",
     accessorKey: "level",
     header: "Access",
     cell: ({ row }) => <PermissionLevelBadge level={row.original.level} />,
-    meta: { label: "Access" },
   },
 ];
 

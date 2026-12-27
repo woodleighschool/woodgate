@@ -1,3 +1,4 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { DataTable } from "@components/data-table/data-table";
@@ -9,17 +10,12 @@ import type { DataTableColumnDef, DataTableRowData } from "@components/data-tabl
 import { useDataTable } from "@components/data-table/use-data-table";
 import type { DataTableQuery } from "@components/data-table/use-data-table-search";
 import { QueryError } from "@components/query-error";
-import { DEFAULT_PAGE_SIZE } from "@lib/pagination";
+import type { ApiError, Page } from "@lib/api";
 
 export function ResourceDataTable<T extends DataTableRowData>({
-  data,
-  count,
+  query,
   columns,
   tableSearch,
-  loading,
-  pending,
-  error,
-  onRetry,
   icon,
   emptyTitle,
   emptyDescription,
@@ -27,14 +23,9 @@ export function ResourceDataTable<T extends DataTableRowData>({
   exportOptions,
   onRowClick,
 }: {
-  data: T[] | undefined;
-  count: number;
+  query: UseQueryResult<Page<T>, ApiError>;
   columns: DataTableColumnDef<T>[];
   tableSearch: DataTableQuery;
-  loading: boolean;
-  pending: boolean;
-  error: { message?: string } | null;
-  onRetry: () => void;
   icon: ReactNode;
   emptyTitle: string;
   emptyDescription: string;
@@ -42,26 +33,29 @@ export function ResourceDataTable<T extends DataTableRowData>({
   exportOptions?: DataTableExportOptions<T>;
   onRowClick?: (row: T) => void;
 }) {
-  const pageCount = loading ? -1 : Math.ceil(count / tableSearch.per_page);
   const table = useDataTable({
     tableState: tableSearch,
-    data: data ?? [],
+    data: query.data?.items ?? [],
     columns,
-    pageCount,
-    rowCount: count,
-    initialState: { pagination: { pageIndex: 0, pageSize: DEFAULT_PAGE_SIZE } },
+    rowCount: query.data?.count,
   });
 
-  if (error && !data) {
-    return <QueryError title={`Failed to Load ${emptyTitle}`} error={error} onRetry={onRetry} />;
+  if (query.isLoadingError) {
+    return (
+      <QueryError
+        title={`Failed to Load ${emptyTitle}`}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
-  if (loading)
+  if (query.isPending)
     return <DataTableSkeleton columnCount={columns.length} withExport={!!exportOptions} />;
 
   return (
     <DataTable
       table={table}
-      pending={pending}
+      pending={query.isPlaceholderData}
       exportOptions={exportOptions}
       onRowClick={onRowClick}
       empty={
@@ -74,7 +68,7 @@ export function ResourceDataTable<T extends DataTableRowData>({
       }
     >
       <DataTableSearchInput
-        loading={pending}
+        loading={query.isPlaceholderData}
         value={tableSearch.q ?? ""}
         onValueChange={tableSearch.onQueryChange}
       />

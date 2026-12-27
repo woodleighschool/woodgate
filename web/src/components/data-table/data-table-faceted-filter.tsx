@@ -1,12 +1,12 @@
 import * as React from "react";
 
-import type { DataTableColumn, DataTableRowData, Option } from "@components/data-table/types";
-import { FacetedFilter } from "@components/faceted-filter";
+import type { DataTableColumn, DataTableRowData } from "@components/data-table/types";
+import { FacetedFilter, type FacetedFilterOption } from "@components/faceted-filter";
 
 interface DataTableFacetedFilterProps<TData extends DataTableRowData, TValue> {
   column?: DataTableColumn<TData, TValue>;
   title?: string;
-  options: Option[];
+  options: FacetedFilterOption[];
   multiple: boolean;
 }
 

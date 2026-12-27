@@ -19,21 +19,17 @@ interface DataTablePaginationProps<
   TData extends DataTableRowData,
 > extends React.ComponentProps<"div"> {
   table: DataTableInstance<TData>;
-  pageSizeOptions?: readonly number[];
 }
 
 export function DataTablePagination<TData extends DataTableRowData>({
   table,
-  pageSizeOptions = PAGE_SIZE_OPTIONS,
   className,
   ...props
 }: DataTablePaginationProps<TData>) {
   const pageSizeLabel = useId();
   const { pageIndex, pageSize } = table.state.pagination;
   const pageRowCount = table.getRowModel().rows.length;
-  const rowCount = table.options.manualPagination
-    ? table.getRowCount()
-    : table.getPrePaginatedRowModel().rows.length;
+  const rowCount = table.getRowCount();
   const firstRow = pageRowCount === 0 ? 0 : pageIndex * pageSize + 1;
   const lastRow = pageRowCount === 0 ? 0 : Math.min(rowCount, firstRow + pageRowCount - 1);
 
@@ -63,7 +59,7 @@ export function DataTablePagination<TData extends DataTableRowData>({
           </SelectTrigger>
           <SelectContent side="top">
             <SelectGroup>
-              {pageSizeOptions.map((option) => (
+              {PAGE_SIZE_OPTIONS.map((option) => (
                 <SelectItem key={option} value={`${option}`}>
                   {option}
                 </SelectItem>

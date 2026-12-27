@@ -26,21 +26,18 @@ const columns: DataTableColumnDef<Station>[] = [
         {row.original.name}
       </TextLink>
     ),
-    meta: { label: "Station" },
   },
   {
     id: "location",
     accessorKey: "location.name",
     header: "Location",
     cell: ({ row }) => row.original.location.name,
-    meta: { label: "Location" },
   },
   {
     id: "enabled",
     accessorKey: "enabled",
     header: "Enabled",
     cell: ({ row }) => <BooleanIndicator value={row.original.enabled ?? true} />,
-    meta: { label: "Enabled" },
   },
   {
     id: "state",
@@ -50,14 +47,12 @@ const columns: DataTableColumnDef<Station>[] = [
       <EnumStatusIndicator value={row.original.state} metadata={STATION_STATES} showIndicator />
     ),
     enableSorting: false,
-    meta: { label: "State" },
   },
   {
     id: "version",
     accessorKey: "version",
     header: "Version",
     cell: ({ row }) => row.original.version || <span className="text-muted-foreground">-</span>,
-    meta: { label: "Version" },
   },
 ];
 
@@ -69,8 +64,7 @@ export function StationListPage() {
     onSearchChange: (updater) => void navigate({ search: updater, replace: true }),
   });
   const query = useStations(tableSearch);
-  const canEditStations = useCan({ resource: "stations", access: "edit" });
-  const canEdit = canEditStations;
+  const canEdit = useCan({ resource: "stations", access: "edit" });
   return (
     <PageShell>
       <PageHeader
@@ -86,14 +80,9 @@ export function StationListPage() {
         }
       />
       <ResourceDataTable
-        data={query.data?.items ?? []}
-        count={query.data?.count ?? 0}
+        query={query}
         columns={columns}
         tableSearch={tableSearch}
-        loading={query.isLoading}
-        pending={query.isPlaceholderData}
-        error={query.error}
-        onRetry={() => void query.refetch()}
         icon={<MonitorSmartphone />}
         emptyTitle="Stations"
         emptyDescription="Stations appear here once they are provisioned."

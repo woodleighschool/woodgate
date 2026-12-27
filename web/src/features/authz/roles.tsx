@@ -23,28 +23,24 @@ const columns: DataTableColumnDef<AuthzRole>[] = [
         {row.original.name}
       </TextLink>
     ),
-    meta: { label: "Role" },
   },
   {
     id: "description",
     accessorKey: "description",
     header: "Description",
     cell: ({ row }) => nonEmpty(row.original.description) ?? "-",
-    meta: { label: "Description" },
   },
   {
     id: "key",
     accessorKey: "key",
     header: "Key",
     cell: ({ row }) => <span className="font-mono text-xs">{row.original.key}</span>,
-    meta: { label: "Key" },
   },
   {
     id: "builtin",
     accessorKey: "builtin",
     header: "Type",
     cell: ({ row }) => (row.original.builtin ? "Built-in" : "Custom"),
-    meta: { label: "Type" },
   },
 ];
 

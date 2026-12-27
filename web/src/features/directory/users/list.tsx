@@ -32,7 +32,6 @@ import { UserDeleteDialog } from "@features/directory/users/delete-dialog";
 import { EffectiveRoles } from "@features/directory/users/effective-roles";
 import { useUserRoles, useUsers } from "@features/directory/users/queries";
 import type { User } from "@lib/api";
-import { DEFAULT_PAGE_SIZE } from "@lib/pagination";
 import { nonEmpty } from "@lib/utils";
 
 const routeApi = getRouteApi("/_authenticated/directory/users/");
@@ -78,14 +77,12 @@ const userColumns: DataTableColumnDef<UserTableRow>[] = [
     header: "Name",
     cell: UserNameCell,
     enableHiding: false,
-    meta: { label: "Name" },
   },
   {
     id: "email",
     accessorFn: (row) => row.user.email,
     header: "Email",
     cell: UserEmailCell,
-    meta: { label: "Email" },
   },
   {
     id: "role",
@@ -94,21 +91,18 @@ const userColumns: DataTableColumnDef<UserTableRow>[] = [
     cell: ({ row }) => <EffectiveRoles roles={row.original.user.effective_roles} compact />,
     enableSorting: false,
     enableColumnFilter: true,
-    meta: { label: "Roles" },
   },
   {
     id: "enabled",
     accessorFn: (row) => row.user.enabled,
     header: "Enabled",
     cell: ({ row }) => <BooleanIndicator value={row.original.user.enabled} />,
-    meta: { label: "Enabled" },
   },
   {
     id: "source",
     accessorFn: (row) => row.user.source,
     header: "Source",
     cell: ({ row }) => <EnumBadge value={row.original.user.source} metadata={DIRECTORY_SOURCES} />,
-    meta: { label: "Source", options: DIRECTORY_SOURCE_OPTIONS },
     enableColumnFilter: true,
   },
   {
@@ -116,7 +110,6 @@ const userColumns: DataTableColumnDef<UserTableRow>[] = [
     accessorFn: (row) => row.user.department,
     header: "Department",
     cell: ({ row }) => nonEmpty(row.original.user.department) ?? "-",
-    meta: { label: "Department" },
   },
   {
     id: "actions",
@@ -170,15 +163,11 @@ export function UserListPage() {
       })) ?? [],
     [currentUser?.id, query.data?.items],
   );
-  const totalCount = query.data?.count ?? 0;
-  const pageCount = query.data ? Math.ceil(totalCount / tableSearch.per_page) : -1;
   const table = useDataTable({
     tableState: tableSearch,
     data: tableRows,
     columns: canEdit || canViewCheckins ? userColumns : userViewerColumns,
-    pageCount,
-    rowCount: totalCount,
-    initialState: { pagination: { pageIndex: 0, pageSize: DEFAULT_PAGE_SIZE } },
+    rowCount: query.data?.count,
     getRowId: (row) => String(row.user.id),
   });
   return (

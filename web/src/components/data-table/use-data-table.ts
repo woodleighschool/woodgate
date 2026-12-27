@@ -1,10 +1,4 @@
-import {
-  type ExpandedState,
-  type ColumnVisibilityState,
-  type RowSelectionState,
-  type SortingState,
-  useTable,
-} from "@tanstack/react-table";
+import { useTable } from "@tanstack/react-table";
 import * as React from "react";
 
 import { DATA_TABLE_DEFAULT_COLUMN } from "@components/data-table/data-table-sizing";
@@ -12,104 +6,52 @@ import {
   dataTableFeatures,
   type DataTableOptions,
   type DataTableRowData,
-  type DataTableState,
 } from "@components/data-table/types";
 import type { DataTableQuery } from "@components/data-table/use-data-table-search";
 
-interface UseDataTableProps<TData extends DataTableRowData>
-  extends
-    Omit<
-      DataTableOptions<TData>,
-      | "state"
-      | "features"
-      | "pageCount"
-      | "rowCount"
-      | "manualFiltering"
-      | "manualPagination"
-      | "manualSorting"
-    >,
-    Required<Pick<DataTableOptions<TData>, "pageCount" | "rowCount">> {
-  initialState?: Omit<Partial<DataTableState>, "sorting"> & {
-    sorting?: SortingState;
-  };
-  tableState: Pick<
-    DataTableQuery,
-    | "pagination"
-    | "sorting"
-    | "columnFilters"
-    | "onPaginationChange"
-    | "onSortingChange"
-    | "onColumnFiltersChange"
-  >;
+interface UseDataTableProps<TData extends DataTableRowData> extends Pick<
+  DataTableOptions<TData>,
+  "data" | "columns" | "getRowId"
+> {
+  tableState: DataTableQuery;
+  rowCount: number | undefined;
 }
 
-export function useDataTable<TData extends DataTableRowData>(props: UseDataTableProps<TData>) {
-  const {
-    columns,
-    pageCount,
-    rowCount,
-    initialState,
-    tableState,
-    enableRowSelection = false,
-    ...tableProps
-  } = props;
-
-  const [rowSelection, setRowSelection] = React.useState<RowSelectionState>(
-    initialState?.rowSelection ?? {},
-  );
-  const [columnVisibility, setColumnVisibility] = React.useState<ColumnVisibilityState>(
-    initialState?.columnVisibility ?? {},
-  );
-  const [expanded, setExpanded] = React.useState<ExpandedState>(initialState?.expanded ?? {});
+export function useDataTable<TData extends DataTableRowData>({
+  tableState,
+  rowCount,
+  ...options
+}: UseDataTableProps<TData>) {
   const { pagination, onPaginationChange } = tableState;
 
-  const normalizedPageCount = pageCount < 0 ? -1 : Math.max(1, pageCount);
+  // Wait for the server's count before clamping a page restored from the URL.
+  const pageCount =
+    rowCount === undefined ? -1 : Math.max(1, Math.ceil(rowCount / pagination.pageSize));
 
   React.useEffect(() => {
-    if (normalizedPageCount < 0) return;
-
-    const lastPageIndex = normalizedPageCount - 1;
-    if (pagination.pageIndex <= lastPageIndex) return;
-
-    onPaginationChange({
-      ...pagination,
-      pageIndex: lastPageIndex,
-    });
-  }, [normalizedPageCount, onPaginationChange, pagination]);
+    if (pageCount < 0 || pagination.pageIndex < pageCount) return;
+    onPaginationChange({ ...pagination, pageIndex: pageCount - 1 });
+  }, [pageCount, onPaginationChange, pagination]);
 
   return useTable({
     features: dataTableFeatures,
-    ...tableProps,
-    columns,
-    initialState,
-    pageCount: normalizedPageCount,
-    rowCount,
+    ...options,
+    pageCount,
+    rowCount: rowCount ?? 0,
     state: {
-      pagination: tableState.pagination,
+      pagination,
       sorting: tableState.sorting,
-      columnVisibility,
-      rowSelection,
       columnFilters: tableState.columnFilters,
-      expanded,
     },
-    defaultColumn: {
-      ...DATA_TABLE_DEFAULT_COLUMN,
-      ...tableProps.defaultColumn,
-      enableColumnFilter: false,
-    },
-    enableColumnResizing: tableProps.enableColumnResizing ?? true,
-    columnResizeMode: tableProps.columnResizeMode ?? "onChange",
-    enableRowSelection,
-    onRowSelectionChange: setRowSelection,
-    onPaginationChange: tableState.onPaginationChange,
+    defaultColumn: { ...DATA_TABLE_DEFAULT_COLUMN, enableColumnFilter: false },
+    enableColumnResizing: true,
+    columnResizeMode: "onChange",
+    onPaginationChange,
     onSortingChange: tableState.onSortingChange,
     onColumnFiltersChange: tableState.onColumnFiltersChange,
-    onColumnVisibilityChange: setColumnVisibility,
-    onExpandedChange: setExpanded,
     enableMultiSort: false,
     manualPagination: true,
     manualSorting: true,
     manualFiltering: true,
-    meta: tableProps.meta,
   });
 }

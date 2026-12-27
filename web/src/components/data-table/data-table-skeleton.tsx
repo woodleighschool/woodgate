@@ -16,7 +16,6 @@ interface DataTableSkeletonProps extends React.ComponentProps<"div"> {
   rowCount?: number;
   filterCount?: number;
   withExport?: boolean;
-  withViewOptions?: boolean;
   delayMs?: number;
 }
 
@@ -25,7 +24,6 @@ export function DataTableSkeleton({
   rowCount = 10,
   filterCount = 0,
   withExport = false,
-  withViewOptions = false,
   delayMs = 150,
   className,
   ...props
@@ -50,12 +48,7 @@ export function DataTableSkeleton({
           {Array.from({ length: filterCount }).map((_, i) => (
             <Skeleton key={i} className="h-8 w-24" />
           ))}
-          {withViewOptions || withExport ? (
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              {withViewOptions ? <Skeleton className="h-7 w-18" /> : null}
-              {withExport ? <Skeleton className="h-7 w-18" /> : null}
-            </div>
-          ) : null}
+          {withExport ? <Skeleton className="ml-auto h-7 w-18" /> : null}
         </div>
       }
       footer={

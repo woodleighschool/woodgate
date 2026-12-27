@@ -25,21 +25,18 @@ const columns: DataTableColumnDef<Location>[] = [
         {row.original.name}
       </TextLink>
     ),
-    meta: { label: "Name" },
   },
   {
     id: "description",
     accessorKey: "description",
     header: "Description",
     cell: ({ row }) => nonEmpty(row.original.description) ?? "-",
-    meta: { label: "Description" },
   },
   {
     id: "enabled",
     accessorKey: "enabled",
     header: "Enabled",
     cell: ({ row }) => <BooleanIndicator value={row.original.enabled ?? true} />,
-    meta: { label: "Enabled" },
   },
 ];
 
@@ -51,8 +48,7 @@ export function LocationListPage() {
     onSearchChange: (updater) => void navigate({ search: updater, replace: true }),
   });
   const query = useLocations(tableSearch);
-  const canEditLocations = useCan({ resource: "locations", access: "edit" });
-  const canEdit = canEditLocations;
+  const canEdit = useCan({ resource: "locations", access: "edit" });
   return (
     <PageShell>
       <PageHeader
@@ -68,14 +64,9 @@ export function LocationListPage() {
         }
       />
       <ResourceDataTable
-        data={query.data?.items}
-        count={query.data?.count ?? 0}
+        query={query}
         columns={columns}
         tableSearch={tableSearch}
-        loading={query.isLoading}
-        pending={query.isPlaceholderData}
-        error={query.error}
-        onRetry={() => void query.refetch()}
         icon={<MapPin />}
         emptyTitle="Locations"
         emptyDescription="Locations appear here once they are configured."

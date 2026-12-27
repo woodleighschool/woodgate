@@ -14,7 +14,6 @@ import { TextLink } from "@components/link";
 import { QueryError } from "@components/query-error";
 import { useGroups } from "@features/directory/groups/queries";
 import type { Group } from "@lib/api";
-import { DEFAULT_PAGE_SIZE } from "@lib/pagination";
 import { countLabel, nonEmpty } from "@lib/utils";
 
 const routeApi = getRouteApi("/_authenticated/directory/groups/");
@@ -30,14 +29,12 @@ const groupColumns: DataTableColumnDef<Group>[] = [
       </TextLink>
     ),
     enableHiding: false,
-    meta: { label: "Name" },
   },
   {
     id: "mail_nickname",
     accessorKey: "mail_nickname",
     header: "Nickname",
     cell: ({ row }) => nonEmpty(row.original.mail_nickname) ?? "-",
-    meta: { label: "Nickname" },
   },
   {
     id: "member_count",
@@ -48,7 +45,6 @@ const groupColumns: DataTableColumnDef<Group>[] = [
         {countLabel(row.original.member_count, "member")}
       </TextLink>
     ),
-    meta: { label: "Members" },
   },
 ];
 
@@ -68,15 +64,11 @@ export function GroupListPage() {
   });
 
   const groups = useMemo(() => query.data?.items ?? [], [query.data?.items]);
-  const totalCount = query.data?.count ?? 0;
-  const pageCount = query.data ? Math.ceil(totalCount / tableSearch.per_page) : -1;
   const table = useDataTable({
     tableState: tableSearch,
     data: groups,
     columns: groupColumns,
-    pageCount,
-    rowCount: totalCount,
-    initialState: { pagination: { pageIndex: 0, pageSize: DEFAULT_PAGE_SIZE } },
+    rowCount: query.data?.count,
     getRowId: (row) => String(row.id),
   });
 
