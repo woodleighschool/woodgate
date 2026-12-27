@@ -1,6 +1,5 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { permissionLevel } from "@woodleighschool/authz";
-import { z } from "zod";
 
 import { EnumBadge } from "@components/enum-badge";
 import { FormActions } from "@components/form-actions";
@@ -16,6 +15,7 @@ import { PermissionLevelBadge, permissionLabel } from "@features/authz/permissio
 import { DIRECTORY_SOURCES } from "@features/directory/source";
 import { usePageFormExitGuard } from "@hooks/use-page-form-exit-guard";
 import type { Account } from "@lib/api";
+import { z } from "@lib/zod";
 
 export function AccountPage() {
   const account = useAccount();

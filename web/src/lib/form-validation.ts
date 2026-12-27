@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@lib/zod";
 
 export function requiredString(label: string) {
   return z.string().trim().min(1, `${label} is required.`);

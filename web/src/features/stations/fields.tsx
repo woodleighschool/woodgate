@@ -1,5 +1,4 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { z } from "zod";
 
 import { FormActions } from "@components/form-actions";
 import { PageHeader, PageShell } from "@components/layout/page-layout";
@@ -10,6 +9,7 @@ import { ValidatedFormField } from "@components/validated-form-field";
 import { LocationCombobox } from "@features/resources/resource-comboboxes";
 import { usePageFormExitGuard } from "@hooks/use-page-form-exit-guard";
 import type { Station, StationMutation } from "@lib/api";
+import { z } from "@lib/zod";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Name is required."),

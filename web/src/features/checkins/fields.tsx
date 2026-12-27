@@ -2,7 +2,6 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { format, parseISO } from "date-fns";
 import { CalendarDays } from "lucide-react";
 import { useState } from "react";
-import { z } from "zod";
 
 import { FormActions } from "@components/form-actions";
 import { PageHeader, PageShell } from "@components/layout/page-layout";
@@ -18,6 +17,7 @@ import { ValidatedFormField } from "@components/validated-form-field";
 import { CheckinLocationCombobox, CheckinPersonCombobox } from "@features/checkins/choices";
 import { usePageFormExitGuard } from "@hooks/use-page-form-exit-guard";
 import type { Checkin, CheckinCreate } from "@lib/api";
+import { z } from "@lib/zod";
 
 const schema = z.object({
   location: z

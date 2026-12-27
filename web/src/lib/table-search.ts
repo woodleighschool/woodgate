@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@lib/pagination";
+import { z } from "@lib/zod";
 
 export const TABLE_SEARCH_DEFAULTS = {
   page: 1,

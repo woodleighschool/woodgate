@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
 
 import { redirectAuthenticatedFromLogin } from "@features/authn/guards";
 import { LoginPage } from "@features/authn/login";
+import { z } from "@lib/zod";
 
 const searchSchema = z.object({
   sso_error: z.string().optional().catch(undefined),

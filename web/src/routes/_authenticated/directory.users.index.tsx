@@ -1,9 +1,9 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
-import { z } from "zod";
 
 import { DIRECTORY_SOURCE_VALUES } from "@features/directory/source";
 import { UserListPage } from "@features/directory/users/list";
 import { createTableSearchSchema, TABLE_SEARCH_DEFAULTS } from "@lib/table-search";
+import { z } from "@lib/zod";
 
 const searchSchema = createTableSearchSchema([
   "name",

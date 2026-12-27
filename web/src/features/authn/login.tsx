@@ -1,6 +1,5 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { getRouteApi } from "@tanstack/react-router";
-import { z } from "zod";
 
 import { AsyncButton } from "@components/async-button";
 import { DocumentTitle } from "@components/layout/document-title";
@@ -13,6 +12,7 @@ import { Separator } from "@components/ui/separator";
 import { ValidatedFormField } from "@components/validated-form-field";
 import { useLogin, useSession } from "@features/authn/queries";
 import { emailAddress, requiredString } from "@lib/form-validation";
+import { z } from "@lib/zod";
 
 const routeApi = getRouteApi("/login");
 

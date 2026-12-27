@@ -1,7 +1,6 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { permissionLevel } from "@woodleighschool/authz";
 import { useState } from "react";
-import { z } from "zod";
 
 import { FormActions } from "@components/form-actions";
 import { PageHeader, PageShell } from "@components/layout/page-layout";
@@ -22,6 +21,7 @@ import { ValidatedFormField } from "@components/validated-form-field";
 import { useAuthzResources } from "@features/resources/queries";
 import { usePageFormExitGuard } from "@hooks/use-page-form-exit-guard";
 import type { AuthzRole, AuthzRoleMutation } from "@lib/api";
+import { z } from "@lib/zod";
 
 const schema = z.object({
   key: z.string().trim().min(1, "Key is required."),

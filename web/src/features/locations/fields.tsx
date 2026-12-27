@@ -1,6 +1,5 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useRef, useState } from "react";
-import { z } from "zod";
 
 import { FormActions } from "@components/form-actions";
 import { PageHeader, PageShell } from "@components/layout/page-layout";
@@ -14,6 +13,7 @@ import { GroupPicker } from "@features/directory/groups/group-picker";
 import type { SaveLocation } from "@features/resources/queries";
 import { usePageFormExitGuard } from "@hooks/use-page-form-exit-guard";
 import type { GroupSummary, Location } from "@lib/api";
+import { z } from "@lib/zod";
 
 import { EditableLocationImage, type LocationImageValue } from "./editable-image";
 import { useLocationImageUpload } from "./upload";

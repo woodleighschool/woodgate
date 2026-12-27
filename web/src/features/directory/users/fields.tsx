@@ -1,5 +1,4 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { z } from "zod";
 
 import { EnumBadge } from "@components/enum-badge";
 import { FormActions } from "@components/form-actions";
@@ -12,6 +11,7 @@ import { DIRECTORY_SOURCES } from "@features/directory/source";
 import { usePageFormExitGuard } from "@hooks/use-page-form-exit-guard";
 import type { User, UserCreate, UserMutation } from "@lib/api";
 import { emailAddress } from "@lib/form-validation";
+import { z } from "@lib/zod";
 
 interface UserCreateFormState {
   email: string;
