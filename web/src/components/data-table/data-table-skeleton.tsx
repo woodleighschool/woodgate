@@ -88,7 +88,7 @@ export function DataTableSkeleton({
             <TableRow key={rowIndex} className="hover:bg-transparent">
               {Array.from({ length: columnCount }).map((_column, columnIndex) => (
                 <TableCell key={columnIndex}>
-                  <Skeleton className="h-6 w-full min-w-20" />
+                  <Skeleton className="h-5 w-full min-w-20" />
                 </TableCell>
               ))}
             </TableRow>

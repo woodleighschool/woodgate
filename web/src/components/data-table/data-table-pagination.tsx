@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { useId } from "react";
 
 import type { DataTableInstance, DataTableRowData } from "@components/data-table/types";
 import { Button } from "@components/ui/button";
@@ -27,6 +28,7 @@ export function DataTablePagination<TData extends DataTableRowData>({
   className,
   ...props
 }: DataTablePaginationProps<TData>) {
+  const pageSizeLabel = useId();
   const { pageIndex, pageSize } = table.state.pagination;
   const pageRowCount = table.getRowModel().rows.length;
   const rowCount = table.options.manualPagination
@@ -47,14 +49,16 @@ export function DataTablePagination<TData extends DataTableRowData>({
         {firstRow}-{lastRow} of {rowCount}
       </div>
       <div className="flex items-center gap-2 justify-self-end">
-        <p className="text-sm font-medium">Rows per page</p>
+        <p id={pageSizeLabel} className="text-sm font-medium">
+          Rows per Page
+        </p>
         <Select
           value={`${pageSize}`}
           onValueChange={(value) => {
             table.setPageSize(Number(value));
           }}
         >
-          <SelectTrigger className="h-8 w-18 data-size:h-8">
+          <SelectTrigger aria-labelledby={pageSizeLabel} className="h-8 w-18 data-size:h-8">
             <SelectValue placeholder={pageSize} />
           </SelectTrigger>
           <SelectContent side="top">
@@ -78,6 +82,7 @@ export function DataTablePagination<TData extends DataTableRowData>({
             variant="outline"
             size="icon"
             className="hidden sm:inline-flex"
+            aria-label="First Page"
             onClick={() => table.setPageIndex(0)}
             disabled={!table.getCanPreviousPage()}
           >
@@ -87,6 +92,7 @@ export function DataTablePagination<TData extends DataTableRowData>({
             type="button"
             variant="outline"
             size="icon"
+            aria-label="Previous Page"
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
@@ -96,6 +102,7 @@ export function DataTablePagination<TData extends DataTableRowData>({
             type="button"
             variant="outline"
             size="icon"
+            aria-label="Next Page"
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
@@ -106,6 +113,7 @@ export function DataTablePagination<TData extends DataTableRowData>({
             variant="outline"
             size="icon"
             className="hidden sm:inline-flex"
+            aria-label="Last Page"
             onClick={() => table.setPageIndex(table.getPageCount() - 1)}
             disabled={!table.getCanNextPage()}
           >

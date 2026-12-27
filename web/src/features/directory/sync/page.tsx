@@ -38,13 +38,7 @@ function UsersOverviewCard() {
   const users = useUsers(OVERVIEW_COUNT_PARAMS);
   return (
     <Link to="/directory/users">
-      <ResourceOverviewCard
-        title="Users"
-        count={users.data?.count}
-        loading={users.isLoading}
-        error={users.error}
-        icon={UserRound}
-      />
+      <ResourceOverviewCard title="Users" query={users} icon={UserRound} />
     </Link>
   );
 }
@@ -53,13 +47,7 @@ function GroupsOverviewCard() {
   const groups = useGroups(OVERVIEW_COUNT_PARAMS);
   return (
     <Link to="/directory/groups">
-      <ResourceOverviewCard
-        title="Groups"
-        count={groups.data?.count}
-        loading={groups.isLoading}
-        error={groups.error}
-        icon={UsersRound}
-      />
+      <ResourceOverviewCard title="Groups" query={groups} icon={UsersRound} />
     </Link>
   );
 }

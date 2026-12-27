@@ -91,7 +91,7 @@ const userColumns: DataTableColumnDef<UserTableRow>[] = [
     id: "role",
     accessorFn: (row) => row.user.effective_roles.map((role) => String(role.id)),
     header: "Roles",
-    cell: ({ row }) => <EffectiveRoles roles={row.original.user.effective_roles} />,
+    cell: ({ row }) => <EffectiveRoles roles={row.original.user.effective_roles} compact />,
     enableSorting: false,
     enableColumnFilter: true,
     meta: { label: "Roles" },
@@ -222,7 +222,6 @@ export function UserListPage() {
               filtered={tableSearch.isFiltered}
               title="No Users"
               description="Create a local user or configure directory sync."
-              filteredDescription="No users matched the current filters."
             />
           }
         >
@@ -234,11 +233,13 @@ export function UserListPage() {
           <DataTableFacetedFilter
             column={table.getColumn("source")}
             title="Source"
+            multiple={false}
             options={DIRECTORY_SOURCE_OPTIONS}
           />
           <DataTableFacetedFilter
             column={table.getColumn("role")}
             title="Role"
+            multiple
             options={[
               { value: "none", label: "No Access" },
               ...(roles.data?.map((role) => ({ value: String(role.id), label: role.name })) ?? []),

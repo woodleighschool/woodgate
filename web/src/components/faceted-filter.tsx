@@ -26,13 +26,13 @@ export function FacetedFilter({
   title,
   options,
   value = [],
-  multiple = options.length > 2,
+  multiple,
   onValueChange,
 }: {
   title?: string;
   options: FacetedFilterOption[];
   value?: readonly string[];
-  multiple?: boolean;
+  multiple: boolean;
   onValueChange: (value: string[]) => void;
 }) {
   const selectedValues = React.useMemo(() => new Set(value), [value]);
@@ -42,6 +42,7 @@ export function FacetedFilter({
     () => new Map(options.map((option) => [option.value, option])),
     [options],
   );
+  const itemLabel = (item: string) => optionsByValue.get(item)?.label ?? item;
   const content = (
     <>
       <ButtonGroup>
@@ -79,7 +80,7 @@ export function FacetedFilter({
             variant="outline"
             size="icon-sm"
             className="size-8"
-            aria-label={title ? `Clear ${title.toLowerCase()} filter` : "Clear filter"}
+            aria-label={title ? `Clear ${title} Filter` : "Clear Filter"}
             onClick={() => onValueChange([])}
           >
             <X />
@@ -87,10 +88,7 @@ export function FacetedFilter({
         ) : null}
       </ButtonGroup>
       <ComboboxContent className="w-64 min-w-64">
-        <ComboboxInput
-          showTrigger={false}
-          placeholder={title ? `Search ${title.toLowerCase()}...` : "Search..."}
-        />
+        <ComboboxInput showTrigger={false} placeholder={title ? `Search ${title}` : "Search"} />
         <ComboboxEmpty>No Results Found</ComboboxEmpty>
         <ComboboxList className="max-h-72">
           {(itemValue) => {
@@ -102,7 +100,9 @@ export function FacetedFilter({
                 {option.icon ? <option.icon /> : null}
                 <span>{option.label}</span>
                 {option.count !== undefined ? (
-                  <span className="ml-auto pr-5 text-xs tabular-nums">{option.count}</span>
+                  <span className="ml-auto pr-5 text-xs tabular-nums">
+                    {option.count.toLocaleString()}
+                  </span>
                 ) : null}
               </ComboboxItem>
             );
@@ -114,7 +114,13 @@ export function FacetedFilter({
 
   if (multiple) {
     return (
-      <Combobox multiple items={items} value={selected} onValueChange={onValueChange}>
+      <Combobox
+        multiple
+        items={items}
+        itemToStringLabel={itemLabel}
+        value={selected}
+        onValueChange={onValueChange}
+      >
         {content}
       </Combobox>
     );
@@ -123,6 +129,7 @@ export function FacetedFilter({
   return (
     <Combobox
       items={items}
+      itemToStringLabel={itemLabel}
       value={selected[0] ?? null}
       onValueChange={(next) => onValueChange(next ? [next] : [])}
     >

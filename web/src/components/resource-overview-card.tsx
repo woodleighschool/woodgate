@@ -5,17 +5,14 @@ import { Skeleton } from "@components/ui/skeleton";
 
 export function ResourceOverviewCard({
   title,
-  count,
-  loading,
-  error,
+  query,
   icon: Icon,
 }: {
   title: string;
-  count?: number;
-  loading: boolean;
-  error: unknown;
+  query: { data: { count: number } | undefined; isLoading: boolean; error: unknown };
   icon: LucideIcon;
 }) {
+  const count = query.data?.count;
   return (
     <Card size="sm" className="h-full min-w-0 transition-colors hover:bg-muted/50">
       <CardHeader>
@@ -25,9 +22,9 @@ export function ResourceOverviewCard({
         </CardAction>
       </CardHeader>
       <CardContent>
-        {loading ? (
+        {query.isLoading ? (
           <Skeleton className="h-9 w-24" />
-        ) : error && count === undefined ? (
+        ) : query.error && count === undefined ? (
           <p className="text-sm text-destructive">Count unavailable</p>
         ) : (
           <span className="text-3xl font-semibold tracking-tight tabular-nums">

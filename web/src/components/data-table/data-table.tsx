@@ -145,7 +145,7 @@ export function DataTable<TData extends DataTableRowData>({
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="-ml-2 h-8 max-w-full justify-start overflow-hidden font-medium text-ellipsis"
+                          className="-mx-2 h-8 min-w-0 shrink justify-start overflow-hidden border-0 px-2 text-sm"
                           onClick={header.column.getToggleSortingHandler()}
                         >
                           <span className="min-w-0 truncate">
@@ -211,7 +211,7 @@ export function DataTable<TData extends DataTableRowData>({
                         <TableCell
                           key={cell.id}
                           style={getDataTableColumnStyle(cell.column)}
-                          className="flex min-w-0 items-center overflow-hidden"
+                          className="flex min-h-9 min-w-0 items-center overflow-hidden py-0"
                         >
                           <DataTableCellContent>
                             <table.FlexRender cell={cell} />

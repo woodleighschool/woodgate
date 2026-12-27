@@ -7,12 +7,14 @@ interface DataTableFacetedFilterProps<TData extends DataTableRowData, TValue> {
   column?: DataTableColumn<TData, TValue>;
   title?: string;
   options: Option[];
+  multiple: boolean;
 }
 
 export function DataTableFacetedFilter<TData extends DataTableRowData, TValue>({
   column,
   title,
   options,
+  multiple,
 }: DataTableFacetedFilterProps<TData, TValue>) {
   const columnFilterValue = column?.getFilterValue();
   const value = React.useMemo(
@@ -28,7 +30,7 @@ export function DataTableFacetedFilter<TData extends DataTableRowData, TValue>({
       title={title}
       options={options}
       value={value}
-      multiple={options.length > 2}
+      multiple={multiple}
       onValueChange={setFilter}
     />
   );

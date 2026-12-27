@@ -83,7 +83,6 @@ export function RoleListPage() {
               icon={<ShieldCheck />}
               title="No Roles"
               description="Roles appear here once access control is configured."
-              filteredDescription=""
             />
           }
         />

@@ -40,4 +40,5 @@
 
 - The repository contains a Go API, React administration interface, and native companion app. Keep platform details at the edge and workflow rules in application or domain code.
 - The OpenAPI contract, generated clients, handlers, and consumers change together.
+- Keep table rows 1 line high. Truncate long text and disclose additional badges or details on demand.
 - Real identities, tenant data, credentials, and check-in records never belong in tests.

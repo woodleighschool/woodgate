@@ -100,7 +100,7 @@ export function DataTableStatic<TData extends DataTableRowData>({
                       <TableCell
                         key={cell.id}
                         style={getDataTableColumnStyle(cell.column)}
-                        className="flex min-w-0 items-center overflow-hidden"
+                        className="flex min-h-9 min-w-0 items-center overflow-hidden py-0"
                       >
                         <DataTableCellContent>
                           <table.FlexRender cell={cell} />

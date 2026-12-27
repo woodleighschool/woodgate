@@ -10,11 +10,14 @@ const NO_ACCESS = {
   },
 } satisfies EnumMetadataMap<"none">;
 
-export function EffectiveRoles({ roles }: { roles: readonly RoleSummary[] }) {
-  return (
-    <TokenList
-      values={roles.map((role) => role.name)}
-      empty={<EnumBadge value="none" metadata={NO_ACCESS} />}
-    />
-  );
+export function EffectiveRoles({
+  roles,
+  compact = false,
+}: {
+  roles: readonly RoleSummary[];
+  compact?: boolean;
+}) {
+  if (!roles.length) return <EnumBadge value="none" metadata={NO_ACCESS} />;
+  const names = roles.map((role) => role.name);
+  return compact ? names.join(", ") : <TokenList values={names} />;
 }

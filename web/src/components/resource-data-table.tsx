@@ -70,7 +70,6 @@ export function ResourceDataTable<T extends DataTableRowData>({
           filtered={tableSearch.isFiltered}
           title={`No ${emptyTitle}`}
           description={emptyDescription}
-          filteredDescription="No records matched the current search."
         />
       }
     >
