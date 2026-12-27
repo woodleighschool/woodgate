@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/woodleighschool/goodies/auth/authn"
-	"github.com/woodleighschool/goodies/auth/authz"
+	"github.com/woodleighschool/goodies/auth/v2/authn"
+	"github.com/woodleighschool/goodies/auth/v2/authz"
 
 	"github.com/woodleighschool/woodgate/internal/directory"
 	"github.com/woodleighschool/woodgate/internal/rbac"
