@@ -4,7 +4,6 @@ package httpapi
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"image"
 	"image/jpeg"
@@ -18,12 +17,13 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
-	"github.com/woodleighschool/goodies/auth/authn"
-	"github.com/woodleighschool/goodies/auth/authz"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
 	"github.com/woodleighschool/goodies/bloby"
 	blobydb "github.com/woodleighschool/goodies/bloby/pgxstore"
 
 	"github.com/woodleighschool/woodgate/internal/checkin"
+	"github.com/woodleighschool/woodgate/internal/rbac"
 	"github.com/woodleighschool/woodgate/internal/testutil/testdb"
 )
 
@@ -36,9 +36,8 @@ func TestLocationImageUploadContract(t *testing.T) {
 	}
 	router := chi.NewRouter()
 	routes := humachi.New(router, huma.DefaultConfig("test", "test"))
-	deps := Dependencies{Service: checkin.NewService(checkin.NewStore(db, objects), objects), Authorizer: allowAll{}, Logger: logger}
+	deps := Dependencies{Service: checkin.NewService(checkin.NewStore(db, objects), objects), Logger: logger}
 	registerLocations(routes, deps)
-	registerLocationAttachments(routes, deps)
 
 	var imageBytes bytes.Buffer
 	if err := jpeg.Encode(&imageBytes, image.NewRGBA(image.Rect(0, 0, 2, 2)), nil); err != nil {
@@ -105,14 +104,10 @@ func postJSON(t *testing.T, router http.Handler, path string, body any) *httptes
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := authn.WithPrincipal(t.Context(), &authn.Principal{ID: 1})
+	ctx := authn.WithPrincipal(t.Context(), &authn.Principal{ID: 1, Permissions: authz.Permissions{rbac.ResourceLocations: authz.Edit}})
 	request := httptest.NewRequestWithContext(ctx, http.MethodPost, path, bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	return response
 }
-
-type allowAll struct{}
-
-func (allowAll) CanAll(context.Context, int64, ...authz.Requirement) (bool, error) { return true, nil }

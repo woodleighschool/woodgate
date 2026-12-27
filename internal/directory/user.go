@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/woodleighschool/goodies/listing"
 	"github.com/woodleighschool/woodgate/internal/fault"
-	"github.com/woodleighschool/woodgate/internal/listing"
 	"github.com/woodleighschool/woodgate/internal/validation"
 )
 
@@ -91,7 +91,7 @@ func (params *UserListParams) validate() error {
 			return fmt.Errorf("%w: invalid role %q", fault.ErrInvalidInput, value)
 		}
 	}
-	return nil
+	return listing.Validate(params.ListParams)
 }
 
 func (params *UserCreate) normalize() {

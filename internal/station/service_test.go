@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/woodleighschool/woodgate/internal/listing"
+	"github.com/woodleighschool/goodies/listing"
 )
 
 type serviceStoreFake struct {

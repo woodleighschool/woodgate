@@ -9,9 +9,9 @@ import (
 	"github.com/gabriel-vasile/mimetype"
 
 	"github.com/woodleighschool/goodies/bloby"
+	"github.com/woodleighschool/goodies/listing"
 	"github.com/woodleighschool/woodgate/internal/directory"
 	"github.com/woodleighschool/woodgate/internal/fault"
-	"github.com/woodleighschool/woodgate/internal/listing"
 	"github.com/woodleighschool/woodgate/internal/station"
 )
 
@@ -34,7 +34,7 @@ func (s *Service) SetLocationNotifier(notifier locationNotifier) { s.notifier = 
 
 // ListLocations returns paginated locations.
 func (s *Service) ListLocations(ctx context.Context, params LocationListParams) ([]Location, int, error) {
-	params.ListParams = listingNormalize(params.ListParams)
+	params.ListParams = listing.Normalize(params.ListParams)
 	if err := listing.Validate(params.ListParams); err != nil {
 		return nil, 0, err
 	}
@@ -321,7 +321,7 @@ func (s *Service) BeginLocationLogoUpload(ctx context.Context, filename string, 
 
 // ListLocationBackgrounds returns available objects in the background gallery.
 func (s *Service) ListLocationBackgrounds(ctx context.Context, params listing.Params) ([]bloby.Object, int, error) {
-	params = listingNormalize(params)
+	params = listing.Normalize(params)
 	if err := listing.Validate(params); err != nil {
 		return nil, 0, err
 	}
@@ -330,7 +330,7 @@ func (s *Service) ListLocationBackgrounds(ctx context.Context, params listing.Pa
 
 // ListLocationLogos returns available objects in the logo gallery.
 func (s *Service) ListLocationLogos(ctx context.Context, params listing.Params) ([]bloby.Object, int, error) {
-	params = listingNormalize(params)
+	params = listing.Normalize(params)
 	if err := listing.Validate(params); err != nil {
 		return nil, 0, err
 	}

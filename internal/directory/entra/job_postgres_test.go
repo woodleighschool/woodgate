@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/riverqueue/river"
+	graph "github.com/woodleighschool/goodies/entra"
 	"github.com/woodleighschool/goodies/pglock"
 
 	"github.com/woodleighschool/woodgate/internal/backgroundjobs"
-	"github.com/woodleighschool/woodgate/internal/directory"
 	"github.com/woodleighschool/woodgate/internal/directory/entra"
 	"github.com/woodleighschool/woodgate/internal/testutil/testdb"
 )
@@ -107,11 +107,11 @@ type countingFetcher struct {
 	once    sync.Once
 }
 
-func (f *countingFetcher) Fetch(context.Context) (directory.ProviderSnapshot, error) {
+func (f *countingFetcher) Fetch(context.Context) (graph.Snapshot, error) {
 	f.calls.Add(1)
 	f.once.Do(func() { close(f.started) })
 	<-f.release
-	return directory.ProviderSnapshot{}, nil
+	return graph.Snapshot{}, nil
 }
 
 type countingApplier struct {
@@ -120,11 +120,7 @@ type countingApplier struct {
 	once    sync.Once
 }
 
-func (a *countingApplier) ApplyProviderSnapshot(
-	context.Context,
-	directory.Source,
-	directory.ProviderSnapshot,
-) error {
+func (a *countingApplier) ApplyEntraSnapshot(context.Context, graph.Snapshot) error {
 	a.calls.Add(1)
 	a.once.Do(func() { close(a.applied) })
 	return nil

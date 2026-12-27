@@ -31,7 +31,7 @@ func TestLogoutSurfaceLoadsSessionAndRejectsCrossOrigin(t *testing.T) {
 		Logger:         slog.New(slog.DiscardHandler),
 		SessionManager: sessions,
 		RegisterRoutes: func(routes Routes) {
-			huma.Register(routes.App.Logout, huma.Operation{
+			huma.Register(routes.App.Session, huma.Operation{
 				OperationID: "delete-session", Method: http.MethodDelete, Path: "/api/session",
 				DefaultStatus: http.StatusNoContent,
 			}, func(ctx context.Context, _ *struct{}) (*struct{}, error) {

@@ -3,7 +3,6 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -18,8 +17,8 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/woodleighschool/goodies/auth/authn"
-	"github.com/woodleighschool/goodies/auth/authz"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
 
 	"github.com/woodleighschool/woodgate/internal/checkin"
 	"github.com/woodleighschool/woodgate/internal/rbac"
@@ -46,15 +45,14 @@ func TestCheckinHistoryFiltersAndScope(t *testing.T) {
 	}
 	router := chi.NewRouter()
 	routes := humachi.New(router, huma.DefaultConfig("test", "test"))
-	grants := historyAccess(true)
+	access := authz.Permissions{rbac.ResourceCheckins: authz.View}
 	registerCheckins(routes, Dependencies{
-		Service:    checkin.NewService(checkin.NewStore(db, nil), nil),
-		Authorizer: &grants,
-		Logger:     slog.New(slog.DiscardHandler),
+		Service: checkin.NewService(checkin.NewStore(db, nil), nil),
+		Logger:  slog.New(slog.DiscardHandler),
 	})
 	get := func(path string) *httptest.ResponseRecorder {
 		t.Helper()
-		request := httptest.NewRequestWithContext(authn.WithPrincipal(ctx, &authn.Principal{ID: 101}), http.MethodGet, path, nil)
+		request := httptest.NewRequestWithContext(authn.WithPrincipal(ctx, &authn.Principal{ID: 101, Permissions: access}), http.MethodGet, path, nil)
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 		return response
@@ -125,23 +123,12 @@ func TestCheckinHistoryFiltersAndScope(t *testing.T) {
 	if person.ID != 104 || person.Name != "Unused person" {
 		t.Fatalf("empty history lost user context: %+v", person)
 	}
-	grants = false
+	access[rbac.ResourceCheckins] = authz.None
 	for _, path := range []string{"/api/checkins", "/api/checkins/departments", "/api/checkins/locations", "/api/checkins/users/104"} {
 		if response := get(path); response.Code != http.StatusForbidden {
 			t.Fatalf("%s without check-in access: %d", path, response.Code)
 		}
 	}
-}
-
-type historyAccess bool
-
-func (access *historyAccess) CanAll(_ context.Context, _ int64, requirements ...authz.Requirement) (bool, error) {
-	for _, requirement := range requirements {
-		if !bool(*access) || requirement.Resource != rbac.ResourceCheckins || requirement.Access != authz.View {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 func TestListCheckinChoices(t *testing.T) {
@@ -227,7 +214,7 @@ func TestCreateCheckin(t *testing.T) {
 	if response := request(http.MethodGet, "/api/checkins/people?location_id=302", ""); response.Code != http.StatusOK {
 		t.Fatalf("disabled location choices: %d", response.Code)
 	}
-	access.edit = false
+	access[rbac.ResourceCheckins] = authz.View
 	for _, path := range []string{"/api/checkins/available-locations", "/api/checkins/people?location_id=301"} {
 		if response := request(http.MethodGet, path, ""); response.Code != http.StatusForbidden {
 			t.Fatalf("read-only %s: %d", path, response.Code)
@@ -272,7 +259,7 @@ func TestUpdateCheckin(t *testing.T) {
 	if response := request(http.MethodPut, "/api/checkins/999999", body); response.Code != http.StatusNotFound {
 		t.Fatalf("missing update: %d", response.Code)
 	}
-	access.edit = false
+	access[rbac.ResourceCheckins] = authz.View
 	if response := request(http.MethodPut, path, body); response.Code != http.StatusForbidden {
 		t.Fatalf("read-only update: %d", response.Code)
 	}
@@ -331,7 +318,7 @@ func decodeCheckin(t *testing.T, response *httptest.ResponseRecorder, status int
 	return item
 }
 
-func newCheckinTestAPI(t *testing.T) (func(string, string, string) *httptest.ResponseRecorder, *checkinAccess, *pgxpool.Pool) {
+func newCheckinTestAPI(t *testing.T) (func(string, string, string) *httptest.ResponseRecorder, authz.Permissions, *pgxpool.Pool) {
 	t.Helper()
 	db, ctx := testdb.Open(t)
 	_, err := db.Exec(ctx, `
@@ -351,29 +338,18 @@ INSERT INTO location_directory_groups (location_id,group_id) VALUES (301,201);`)
 	}
 	router := chi.NewRouter()
 	routes := humachi.New(router, huma.DefaultConfig("test", "test"))
-	access := checkinAccess{edit: true}
+	access := authz.Permissions{rbac.ResourceCheckins: authz.Edit}
 	registerCheckins(routes, Dependencies{
-		Service:    checkin.NewService(checkin.NewStore(db, nil), nil),
-		Authorizer: &access, Logger: slog.New(slog.DiscardHandler),
+		Service: checkin.NewService(checkin.NewStore(db, nil), nil),
+		Logger:  slog.New(slog.DiscardHandler),
 	})
 	request := func(method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequestWithContext(authn.WithPrincipal(ctx, &authn.Principal{ID: 101}), method, path, strings.NewReader(body))
+		r := httptest.NewRequestWithContext(authn.WithPrincipal(ctx, &authn.Principal{ID: 101, Permissions: access}), method, path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, r)
 		return response
 	}
-	return request, &access, db
-}
-
-type checkinAccess struct{ edit bool }
-
-func (access *checkinAccess) CanAll(_ context.Context, _ int64, requirements ...authz.Requirement) (bool, error) {
-	for _, requirement := range requirements {
-		if requirement.Resource != rbac.ResourceCheckins || requirement.Access == authz.Edit && !access.edit {
-			return false, nil
-		}
-	}
-	return true, nil
+	return request, access, db
 }

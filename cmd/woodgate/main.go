@@ -17,11 +17,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/spf13/cobra"
-	"github.com/woodleighschool/goodies/auth/authn"
-	"github.com/woodleighschool/goodies/auth/authz"
-	authoidc "github.com/woodleighschool/goodies/auth/oidc"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
+	authoidc "github.com/woodleighschool/goodies/auth/v3/oidc"
 	"github.com/woodleighschool/goodies/bloby"
 	blobydb "github.com/woodleighschool/goodies/bloby/pgxstore"
+	graph "github.com/woodleighschool/goodies/entra"
+	"github.com/woodleighschool/goodies/logging"
 	"github.com/woodleighschool/goodies/pglock"
 
 	"github.com/woodleighschool/woodgate/internal/account"
@@ -34,7 +36,6 @@ import (
 	"github.com/woodleighschool/woodgate/internal/directory"
 	"github.com/woodleighschool/woodgate/internal/directory/entra"
 	directoryapi "github.com/woodleighschool/woodgate/internal/directory/httpapi"
-	"github.com/woodleighschool/woodgate/internal/logging"
 	"github.com/woodleighschool/woodgate/internal/postgres"
 	"github.com/woodleighschool/woodgate/internal/rbac"
 	authzapi "github.com/woodleighschool/woodgate/internal/rbac/httpapi"
@@ -70,11 +71,10 @@ func run(parent context.Context) error {
 	if err != nil {
 		return err
 	}
-	level, err := logging.ParseLevel(cfg.LogLevel)
+	logger, err := logging.New(os.Stdout, cfg.LogLevel)
 	if err != nil {
 		return fmt.Errorf("parse log level: %w", err)
 	}
-	logger := logging.New(os.Stdout, level)
 	pool, err := postgres.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -169,11 +169,11 @@ func buildApplication(ctx context.Context, cfg config.Config, pool *pgxpool.Pool
 		WebHandler: webui.NewHandler(webui.HandlerOptions{FS: webdist.DistDirFS, Version: buildinfo.Version, ServerURL: cfg.ServerURL, Logger: logger.With("component", "web")}),
 		RegisterRoutes: func(routes api.Routes) {
 			routes.StorageTransfers.Handle("/storage/*", objects.TransferHandler())
-			account.RegisterAPI(routes.App, account.Dependencies{Users: users, Authn: authnService, Authz: authzService, Logger: apiLogger})
-			directoryapi.RegisterAPI(routes.App, users, directoryStore, directorySync, authzService, apiLogger)
-			authzapi.RegisterAPI(routes.App, roleStore, authzService, apiLogger)
-			checkinapi.RegisterAPI(routes.App, checkinapi.Dependencies{Service: checkinService, Authorizer: authzService, Authenticator: authnService, Logger: apiLogger})
-			stationapi.RegisterAPI(routes.App, stationService, authzService, apiLogger)
+			account.RegisterAPI(routes.App, account.Dependencies{Users: users, Authn: authnService, Logger: apiLogger})
+			directoryapi.RegisterAPI(routes.App, users, directoryStore, directorySync, apiLogger)
+			authzapi.RegisterAPI(routes.App, roleStore, apiLogger)
+			checkinapi.RegisterAPI(routes.App, checkinapi.Dependencies{Service: checkinService, Authenticator: authnService, Logger: apiLogger})
+			stationapi.RegisterAPI(routes.App, stationService, apiLogger)
 			stationServer.RegisterRoutes(routes.Protocols.Ordinary, routes.Protocols.WebSockets)
 		},
 	})
@@ -209,7 +209,7 @@ func newEntraSyncService(cfg config.Config, store *directory.Store, logger *slog
 	if !cfg.EntraEnabled() {
 		return nil, nil
 	}
-	client, err := entra.NewClient(entra.Config{TenantID: cfg.EntraTenantID, ClientID: cfg.EntraClientID, ClientSecret: cfg.EntraClientSecret, TransitiveGroups: cfg.EntraTransitiveGroups})
+	client, err := graph.NewClient(graph.Config{TenantID: cfg.EntraTenantID, ClientID: cfg.EntraClientID, ClientSecret: cfg.EntraClientSecret, TransitiveGroups: cfg.EntraTransitiveGroups})
 	if err != nil {
 		return nil, fmt.Errorf("configure Entra sync: %w", err)
 	}
@@ -217,9 +217,14 @@ func newEntraSyncService(cfg config.Config, store *directory.Store, logger *slog
 }
 
 func newAuth(ctx context.Context, cfg config.Config, store *directory.Store, sessions *scs.SessionManager, authorization *authz.Service, logger *slog.Logger) (*authn.Service, error) {
-	authConfig := authn.Config{Admit: authorization.HasAccess, SuccessRedirect: "/checkins", FailureRedirect: "/login", Logger: logger}
+	authConfig := authn.Config{LoadPermissions: authorization.EffectivePermissions, SuccessRedirect: "/checkins", FailureRedirect: "/login", Logger: logger}
 	if cfg.OIDCEnabled() {
-		authConfig.OIDC = &authoidc.Config{IssuerURL: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret, RedirectURL: cfg.OIDCRedirectURL, Scopes: cfg.OIDCScopes, EmailClaim: cfg.OIDCEmailClaim}
+		authConfig.OIDC = &authoidc.Config{
+			EntraTenantID: cfg.EntraTenantID,
+			ClientID:      cfg.OIDCClientID,
+			ClientSecret:  cfg.OIDCClientSecret,
+			RedirectURL:   cfg.OIDCRedirectURL,
+		}
 	}
 	service, err := authn.New(ctx, directory.NewAuthnStore(store), sessions, authConfig)
 	if err != nil {
@@ -232,7 +237,7 @@ func newSessions(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) (*s
 	store := pgxstore.New(pool)
 	sessions := scs.New()
 	sessions.ErrorFunc = func(w http.ResponseWriter, r *http.Request, err error) {
-		logger.ErrorContext(r.Context(), "session persistence failed", "operation", "session", "err", err)
+		logging.RequestError(r.Context(), logger, "session persistence failed", err, "operation", "session")
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 	}
 	sessions.Store = store

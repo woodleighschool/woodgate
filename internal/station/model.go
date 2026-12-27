@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/woodleighschool/goodies/listing"
 	"github.com/woodleighschool/woodgate/internal/fault"
-	"github.com/woodleighschool/woodgate/internal/listing"
 	"github.com/woodleighschool/woodgate/internal/validation"
 )
 
@@ -130,7 +130,7 @@ func (params *StationListParams) validate() error {
 	if err := validation.Struct(params); err != nil {
 		return fmt.Errorf("%w: %w", fault.ErrInvalidInput, err)
 	}
-	return nil
+	return listing.Validate(params.ListParams)
 }
 
 func (mutation *StationMutation) normalize() {

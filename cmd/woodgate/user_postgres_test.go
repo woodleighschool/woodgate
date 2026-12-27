@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/woodleighschool/goodies/auth/authz"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
 
 	"github.com/woodleighschool/woodgate/internal/rbac"
 	"github.com/woodleighschool/woodgate/internal/testutil/testdb"

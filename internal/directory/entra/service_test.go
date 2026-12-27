@@ -5,16 +5,16 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/woodleighschool/woodgate/internal/directory"
+	graph "github.com/woodleighschool/goodies/entra"
 	"github.com/woodleighschool/woodgate/internal/directory/entra"
 )
 
 func TestSyncReportsAppliedSnapshot(t *testing.T) {
 	service := entra.NewService(
 		discardingApplier{},
-		staticFetcher{snapshot: directory.ProviderSnapshot{
-			Users:  []directory.ProviderUser{{ExternalID: "user-1"}},
-			Groups: []directory.ProviderGroup{{ExternalID: "group-1"}},
+		staticFetcher{snapshot: graph.Snapshot{
+			Users:  []graph.User{{ExternalID: "user-1"}},
+			Groups: []graph.Group{{ExternalID: "group-1"}},
 		}},
 		slog.New(slog.DiscardHandler),
 	)
@@ -30,18 +30,14 @@ func TestSyncReportsAppliedSnapshot(t *testing.T) {
 
 type discardingApplier struct{}
 
-func (discardingApplier) ApplyProviderSnapshot(
-	context.Context,
-	directory.Source,
-	directory.ProviderSnapshot,
-) error {
+func (discardingApplier) ApplyEntraSnapshot(context.Context, graph.Snapshot) error {
 	return nil
 }
 
 type staticFetcher struct {
-	snapshot directory.ProviderSnapshot
+	snapshot graph.Snapshot
 }
 
-func (f staticFetcher) Fetch(context.Context) (directory.ProviderSnapshot, error) {
+func (f staticFetcher) Fetch(context.Context) (graph.Snapshot, error) {
 	return f.snapshot, nil
 }

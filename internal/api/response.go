@@ -9,8 +9,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/woodleighschool/goodies/bloby"
+	"github.com/woodleighschool/goodies/listing"
+	"github.com/woodleighschool/goodies/logging"
 	"github.com/woodleighschool/woodgate/internal/fault"
-	"github.com/woodleighschool/woodgate/internal/listing"
 )
 
 // HandlerError logs server-side handler failures and preserves the HTTP error
@@ -25,14 +26,7 @@ func HandlerError(ctx context.Context, logger *slog.Logger, operation string, er
 		status = statusErr.GetStatus()
 	}
 	if status >= http.StatusInternalServerError {
-		args := make([]any, 0, 6+len(attrs))
-		args = append(args,
-			"operation", operation,
-			"status", status,
-		)
-		args = append(args, attrs...)
-		args = append(args, "err", err)
-		logger.ErrorContext(ctx, "api handler failed", args...)
+		logging.RequestError(ctx, logger, "api handler failed", err, append(attrs, "operation", operation, "status", status)...)
 	}
 	return err
 }
@@ -61,6 +55,10 @@ func ResourceMutationError(resource string, err error) error {
 		return huma.Error409Conflict(
 			strings.TrimPrefix(err.Error(), fault.ErrConflict.Error()+": "),
 		)
+	case errors.Is(err, listing.ErrInvalidInput):
+		return huma.Error400BadRequest(
+			strings.TrimPrefix(err.Error(), listing.ErrInvalidInput.Error()+": "),
+		)
 	case errors.Is(err, fault.ErrInvalidInput):
 		return huma.Error400BadRequest(
 			strings.TrimPrefix(err.Error(), fault.ErrInvalidInput.Error()+": "),
@@ -85,35 +83,4 @@ func ResourceMutationError(resource string, err error) error {
 // DeleteManyInput is the shared query contract for bulk deletion endpoints.
 type DeleteManyInput struct {
 	IDs []int64 `query:"ids" required:"true" minItems:"1"`
-}
-
-// Page is the shared response envelope for paginated collections.
-type Page[T any] struct {
-	Items []T `json:"items" nullable:"false"`
-	Count int `json:"count"`
-}
-
-// ListQueryInput is the shared query contract for paginated list endpoints. It
-// carries optional q, 1-based page, per_page, and a single sort token such as
-// name.asc or last_seen_at.desc. Per-resource filters are added as their own
-// query fields, keyed by column ID.
-type ListQueryInput struct {
-	Q       string `query:"q,omitempty"`
-	Page    int32  `query:"page,omitempty"     minimum:"1"`
-	PerPage int32  `query:"per_page,omitempty" minimum:"1" maximum:"1000"`
-	Sort    string `query:"sort,omitempty"`
-}
-
-// Params returns normalized domain-listing parameters.
-func (input ListQueryInput) Params() listing.Params {
-	var pageIndex int32
-	if input.Page > 1 {
-		pageIndex = input.Page - 1
-	}
-	return listing.Normalize(listing.Params{
-		Q:         input.Q,
-		PageIndex: pageIndex,
-		PageSize:  input.PerPage,
-		Sort:      input.Sort,
-	})
 }

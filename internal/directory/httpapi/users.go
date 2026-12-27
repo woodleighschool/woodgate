@@ -7,14 +7,14 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/woodleighschool/goodies/auth/authz"
-	authhuma "github.com/woodleighschool/goodies/auth/huma"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
+	authhuma "github.com/woodleighschool/goodies/auth/v3/huma"
 
+	"github.com/woodleighschool/goodies/listing"
 	"github.com/woodleighschool/woodgate/internal/api"
 	"github.com/woodleighschool/woodgate/internal/directory"
 	"github.com/woodleighschool/woodgate/internal/directory/entra"
 	"github.com/woodleighschool/woodgate/internal/fault"
-	"github.com/woodleighschool/woodgate/internal/listing"
 	"github.com/woodleighschool/woodgate/internal/rbac"
 )
 
@@ -24,7 +24,7 @@ const (
 )
 
 type userListOutput struct {
-	Body api.Page[directory.User]
+	Body listing.Page[directory.User]
 }
 
 type userRoleListOutput struct {
@@ -38,7 +38,7 @@ type userOutput struct {
 }
 
 type userListInput struct {
-	api.ListQueryInput
+	listing.Input
 
 	Values  []string `query:"values,omitempty"`
 	Role    []string `query:"role,omitempty"`
@@ -69,15 +69,14 @@ func RegisterAPI(
 	userService *directory.UserService,
 	store *directory.Store,
 	syncJobs *entra.SyncJobs,
-	authorizer authhuma.Authorizer,
 	logger *slog.Logger,
 ) {
-	registerAPI(routes, userService, store, syncJobs, authorizer, logger)
+	registerAPI(routes, userService, store, syncJobs, logger)
 }
 
 // RegisterOpenAPI documents directory endpoints without runtime services.
 func RegisterOpenAPI(routes api.AppRoutes) {
-	registerAPI(routes, nil, nil, nil, nil, nil)
+	registerAPI(routes, nil, nil, nil, nil)
 }
 
 func registerAPI(
@@ -85,35 +84,43 @@ func registerAPI(
 	userService *directory.UserService,
 	store *directory.Store,
 	syncJobs *entra.SyncJobs,
-	authorizer authhuma.Authorizer,
 	logger *slog.Logger,
 ) {
-	humaAPI := routes.Protected
-	registerDirectorySync(humaAPI, syncJobs, authorizer, logger)
-	registerListUsers(humaAPI, userService, authorizer, logger)
-	registerListUserRoles(humaAPI, userService, authorizer, logger)
-	registerCreateUser(humaAPI, userService, authorizer, logger)
-	registerGetUser(humaAPI, userService, authorizer, logger)
-	registerPutUser(humaAPI, userService, authorizer, logger)
-	registerDeleteUser(humaAPI, userService, authorizer, logger)
-	registerListGroups(humaAPI, store, authorizer, logger)
-	registerGetGroup(humaAPI, store, authorizer, logger)
-	registerPutGroup(humaAPI, store, authorizer, logger)
+	directoryAPI := authhuma.ResourceAPI(routes.Protected, logger, rbac.ResourceDirectory)
+	usersAPI := authhuma.ResourceAPI(routes.Protected, logger, rbac.ResourceUsers)
+	groupsAPI := authhuma.ResourceAPI(routes.Protected, logger, rbac.ResourceGroups)
+	editUsers := authhuma.RequireAPI(routes.Protected, logger,
+		authz.Requirement{Resource: rbac.ResourceUsers, Access: authz.Edit},
+		authz.Requirement{Resource: rbac.ResourceRoles, Access: authz.Edit},
+	)
+	editGroups := authhuma.RequireAPI(routes.Protected, logger,
+		authz.Requirement{Resource: rbac.ResourceGroups, Access: authz.Edit},
+		authz.Requirement{Resource: rbac.ResourceRoles, Access: authz.Edit},
+	)
+	registerDirectorySync(directoryAPI, syncJobs, logger)
+	registerListUsers(usersAPI, userService, logger)
+	registerListUserRoles(usersAPI, userService, logger)
+	registerGetUser(usersAPI, userService, logger)
+	registerCreateUser(editUsers, userService, logger)
+	registerPutUser(editUsers, userService, logger)
+	registerDeleteUser(editUsers, userService, logger)
+	registerListGroups(groupsAPI, store, logger)
+	registerGetGroup(groupsAPI, store, logger)
+	registerPutGroup(editGroups, store, logger)
 }
 
 func registerListUserRoles(
 	humaAPI huma.API,
 	userService *directory.UserService,
-	authorizer authhuma.Authorizer,
 	logger *slog.Logger,
 ) {
-	huma.Register(humaAPI, authhuma.Require(humaAPI, authorizer, logger, rbac.ResourceUsers, authz.View, huma.Operation{
+	huma.Register(humaAPI, huma.Operation{
 		OperationID: "list-user-roles",
 		Method:      http.MethodGet,
 		Path:        "/api/users/roles",
 		Tags:        []string{api.TagDirectoryUsers},
 		Summary:     "List user role choices",
-	}), func(ctx context.Context, _ *struct{}) (*userRoleListOutput, error) {
+	}, func(ctx context.Context, _ *struct{}) (*userRoleListOutput, error) {
 		roles, err := userService.ListRoleSummaries(ctx)
 		if err != nil {
 			return nil, api.ResourceError(ctx, logger, "list-user-roles", "role", err)
@@ -137,31 +144,29 @@ func (i userListInput) params() directory.UserListParams {
 func registerListUsers(
 	humaAPI huma.API,
 	userService *directory.UserService,
-	authorizer authhuma.Authorizer,
 	logger *slog.Logger,
 ) {
-	huma.Register(humaAPI, authhuma.Require(humaAPI, authorizer, logger, rbac.ResourceUsers, authz.View, huma.Operation{
+	huma.Register(humaAPI, huma.Operation{
 		OperationID: "list-users",
 		Method:      http.MethodGet,
 		Path:        "/api/users",
 		Tags:        []string{api.TagDirectoryUsers},
 		Summary:     "List users",
-	}), func(ctx context.Context, input *userListInput) (*userListOutput, error) {
+	}, func(ctx context.Context, input *userListInput) (*userListOutput, error) {
 		list, count, err := userService.List(ctx, input.params())
 		if err != nil {
 			return nil, api.ResourceError(ctx, logger, "list-users", userResource, err)
 		}
-		return &userListOutput{Body: api.Page[directory.User]{Items: list, Count: count}}, nil
+		return &userListOutput{Body: listing.Page[directory.User]{Items: list, Count: count}}, nil
 	})
 }
 
 func registerCreateUser(
 	humaAPI huma.API,
 	userService *directory.UserService,
-	authorizer authhuma.Authorizer,
 	logger *slog.Logger,
 ) {
-	huma.Register(humaAPI, authhuma.RequireAll(humaAPI, authorizer, logger, huma.Operation{
+	huma.Register(humaAPI, huma.Operation{
 		OperationID:   "create-user",
 		Method:        http.MethodPost,
 		Path:          "/api/users",
@@ -172,10 +177,7 @@ func registerCreateUser(
 			http.StatusBadRequest,
 			http.StatusConflict,
 		},
-	},
-		authz.Requirement{Resource: rbac.ResourceUsers, Access: authz.Edit},
-		authz.Requirement{Resource: rbac.ResourceRoles, Access: authz.Edit},
-	), func(ctx context.Context, input *userCreateInput) (*userOutput, error) {
+	}, func(ctx context.Context, input *userCreateInput) (*userOutput, error) {
 		user, err := userService.Create(ctx, input.Body)
 		if err != nil {
 			return nil, api.HandlerError(ctx, logger, "create-user", userMutationError(err))
@@ -187,17 +189,16 @@ func registerCreateUser(
 func registerGetUser(
 	humaAPI huma.API,
 	userService *directory.UserService,
-	authorizer authhuma.Authorizer,
 	logger *slog.Logger,
 ) {
-	huma.Register(humaAPI, authhuma.Require(humaAPI, authorizer, logger, rbac.ResourceUsers, authz.View, huma.Operation{
+	huma.Register(humaAPI, huma.Operation{
 		OperationID: "get-user",
 		Method:      http.MethodGet,
 		Path:        userIDPath,
 		Tags:        []string{api.TagDirectoryUsers},
 		Summary:     "Get a user",
 		Errors:      []int{http.StatusNotFound},
-	}), func(ctx context.Context, input *userGetInput) (*userOutput, error) {
+	}, func(ctx context.Context, input *userGetInput) (*userOutput, error) {
 		user, err := userService.Get(ctx, input.ID)
 		if err != nil {
 			return nil, api.ResourceError(ctx, logger, "get-user", userResource, err, "user_id", input.ID)
@@ -209,10 +210,9 @@ func registerGetUser(
 func registerPutUser(
 	humaAPI huma.API,
 	userService *directory.UserService,
-	authorizer authhuma.Authorizer,
 	logger *slog.Logger,
 ) {
-	huma.Register(humaAPI, authhuma.RequireAll(humaAPI, authorizer, logger, huma.Operation{
+	huma.Register(humaAPI, huma.Operation{
 		OperationID: "update-user",
 		Method:      http.MethodPut,
 		Path:        userIDPath,
@@ -223,10 +223,7 @@ func registerPutUser(
 			http.StatusNotFound,
 			http.StatusConflict,
 		},
-	},
-		authz.Requirement{Resource: rbac.ResourceUsers, Access: authz.Edit},
-		authz.Requirement{Resource: rbac.ResourceRoles, Access: authz.Edit},
-	), func(ctx context.Context, input *userPutInput) (*userOutput, error) {
+	}, func(ctx context.Context, input *userPutInput) (*userOutput, error) {
 		user, err := userService.Update(ctx, input.ID, input.Body)
 		if err != nil {
 			return nil, api.HandlerError(ctx, logger, "update-user", userMutationError(err), "user_id", input.ID)
@@ -238,10 +235,9 @@ func registerPutUser(
 func registerDeleteUser(
 	humaAPI huma.API,
 	userService *directory.UserService,
-	authorizer authhuma.Authorizer,
 	logger *slog.Logger,
 ) {
-	huma.Register(humaAPI, authhuma.RequireAll(humaAPI, authorizer, logger, huma.Operation{
+	huma.Register(humaAPI, huma.Operation{
 		OperationID: "delete-user",
 		Method:      http.MethodDelete,
 		Path:        userIDPath,
@@ -251,10 +247,7 @@ func registerDeleteUser(
 			http.StatusNotFound,
 			http.StatusConflict,
 		},
-	},
-		authz.Requirement{Resource: rbac.ResourceUsers, Access: authz.Edit},
-		authz.Requirement{Resource: rbac.ResourceRoles, Access: authz.Edit},
-	), func(ctx context.Context, input *userDeleteInput) (*struct{}, error) {
+	}, func(ctx context.Context, input *userDeleteInput) (*struct{}, error) {
 		if err := userService.Delete(ctx, input.ID); err != nil {
 			return nil, api.HandlerError(ctx, logger, "delete-user", userMutationError(err), "user_id", input.ID)
 		}

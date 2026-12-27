@@ -7,10 +7,13 @@ import (
 	"errors"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/alexedwards/scs/v2"
 	"github.com/alexedwards/scs/v2/memstore"
-	"github.com/woodleighschool/goodies/auth/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	"github.com/woodleighschool/goodies/auth/v3/oidc"
+	graph "github.com/woodleighschool/goodies/entra"
 
 	"github.com/woodleighschool/woodgate/internal/testutil/testdb"
 )
@@ -81,22 +84,34 @@ func TestRotateAPIKeyReplacesAndRevokesBearerCredential(t *testing.T) {
 	}
 }
 
+var testTenantID = uuid.MustParse("f150554e-e365-4cce-8810-710a9f83352e")
+
+const (
+	testMemberID  = "1039ea27-d42c-4745-b70b-224d3bfa73fc"
+	otherMemberID = "cc319033-02e9-4739-9781-b08395e11498"
+)
+
+func entraIdentity(objectID, email string) oidc.Identity {
+	return oidc.Identity{Email: email, Entra: &oidc.EntraIdentity{TenantID: testTenantID, ObjectID: uuid.MustParse(objectID)}}
+}
+
 func TestAuthenticationFollowsDirectoryAccountState(t *testing.T) {
 	database, ctx := testdb.Open(t)
 	store := NewStore(database)
-	member := ProviderUser{
-		ExternalID: "provider-user", UserPrincipalName: "user@example.invalid", DisplayName: "Directory User", Enabled: true, GroupExternalIDs: []string{"team"},
+	member := graph.User{
+		ExternalID: testMemberID, UserPrincipalName: "user@example.invalid", DisplayName: "Directory User", Enabled: true, GroupExternalIDs: []string{"team"},
 	}
-	snapshot := ProviderSnapshot{
-		Users:  []ProviderUser{member},
-		Groups: []ProviderGroup{{ExternalID: "team", DisplayName: "Team"}},
+	snapshot := graph.Snapshot{
+		TenantID: testTenantID,
+		Users:    []graph.User{member},
+		Groups:   []graph.Group{{ExternalID: "team", DisplayName: "Team"}},
 	}
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, snapshot); err != nil {
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err != nil {
 		t.Fatal(err)
 	}
 
 	auth := NewAuthnStore(store)
-	principal, err := auth.GetSSOPrincipalByEmail(ctx, member.UserPrincipalName)
+	principal, err := auth.GetSSOPrincipal(ctx, entraIdentity(testMemberID, member.UserPrincipalName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +120,7 @@ func TestAuthenticationFollowsDirectoryAccountState(t *testing.T) {
 		t.Fatal(err)
 	}
 	snapshot.Users[0].Enabled = false
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, snapshot); err != nil {
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err != nil {
 		t.Fatal(err)
 	}
 
@@ -117,7 +132,7 @@ func TestAuthenticationFollowsDirectoryAccountState(t *testing.T) {
 	if err != nil || count != 1 || len(members) != 1 || members[0].ID != principal.ID || members[0].Enabled {
 		t.Fatalf("disabled group member = %+v, count %d, error %v", members, count, err)
 	}
-	if _, err := auth.GetSSOPrincipalByEmail(ctx, member.UserPrincipalName); !errors.Is(err, authn.ErrPrincipalNotFound) {
+	if _, err := auth.GetSSOPrincipal(ctx, entraIdentity(testMemberID, member.UserPrincipalName)); !errors.Is(err, authn.ErrPrincipalNotFound) {
 		t.Fatalf("disabled SSO = %v", err)
 	}
 	if _, err := auth.GetPrincipal(ctx, principal.ID); !errors.Is(err, authn.ErrPrincipalNotFound) {
@@ -131,26 +146,36 @@ func TestAuthenticationFollowsDirectoryAccountState(t *testing.T) {
 func TestSSORejectsLocalOnlyPrincipal(t *testing.T) {
 	database, ctx := testdb.Open(t)
 	store := NewStore(database)
+	if err := store.ApplyEntraSnapshot(ctx, graph.Snapshot{TenantID: testTenantID}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := NewUserService(store).Create(ctx, UserCreate{Email: "local@example.invalid", Password: "correct-password"}); err != nil {
 		t.Fatalf("create local user: %v", err)
 	}
 
-	if _, err := NewAuthnStore(store).GetSSOPrincipalByEmail(ctx, "local@example.invalid"); !errors.Is(err, authn.ErrPrincipalNotFound) {
+	if _, err := NewAuthnStore(store).GetSSOPrincipal(ctx, entraIdentity(testMemberID, "local@example.invalid")); !errors.Is(err, authn.ErrPrincipalNotFound) {
 		t.Fatalf("local-only SSO error = %v, want authn.ErrPrincipalNotFound", err)
 	}
 }
 
 func TestAuthnStoreMapsMissingIdentities(t *testing.T) {
 	database, ctx := testdb.Open(t)
-	store := NewAuthnStore(NewStore(database))
+	directory := NewStore(database)
+	store := NewAuthnStore(directory)
+	if err := directory.ApplyEntraSnapshot(ctx, graph.Snapshot{TenantID: testTenantID}); err != nil {
+		t.Fatal(err)
+	}
 	const missingID int64 = 9223372036854775807
 	checks := map[string]func() error{
 		"session":  func() error { _, err := store.GetPrincipal(ctx, missingID); return err },
 		"password": func() error { _, err := store.GetPasswordIdentityByEmail(ctx, "missing@example.invalid"); return err },
-		"sso":      func() error { _, err := store.GetSSOPrincipalByEmail(ctx, "missing@example.invalid"); return err },
-		"api key":  func() error { _, err := store.GetPrincipalByAPIKey(ctx, "missing-key"); return err },
-		"rotate":   func() error { return store.SetAPIKey(ctx, missingID, "synthetic-key") },
-		"revoke":   func() error { return store.ClearAPIKey(ctx, missingID) },
+		"sso": func() error {
+			_, err := store.GetSSOPrincipal(ctx, entraIdentity(testMemberID, "missing@example.invalid"))
+			return err
+		},
+		"api key": func() error { _, err := store.GetPrincipalByAPIKey(ctx, "missing-key"); return err },
+		"rotate":  func() error { return store.SetAPIKey(ctx, missingID, "synthetic-key") },
+		"revoke":  func() error { return store.ClearAPIKey(ctx, missingID) },
 	}
 	for name, check := range checks {
 		t.Run(name, func(t *testing.T) {

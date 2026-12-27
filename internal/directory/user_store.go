@@ -9,7 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/woodleighschool/woodgate/internal/listing"
+	"github.com/woodleighschool/goodies/listing"
+	"github.com/woodleighschool/goodies/listing/pglist"
 	"github.com/woodleighschool/woodgate/internal/postgres"
 )
 
@@ -191,7 +192,7 @@ WHERE id = $1
 
 func (s *Store) ListUsers(ctx context.Context, params UserListParams) ([]User, int, error) {
 	where, args := userWhere(params)
-	rows, count, err := postgres.ListWithCount[userRow](ctx, s.pool, userListQuery(params, where, args))
+	rows, count, err := pglist.Collect[userRow](ctx, s.pool, userListQuery(params, where, args))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -374,7 +375,7 @@ SELECT source::text FROM users WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&
 }
 
 func userWhere(params UserListParams) (string, []any) {
-	var where postgres.WhereBuilder
+	var where pglist.Where
 	where.Add("u.deleted_at IS NULL")
 	if params.GroupID > 0 {
 		where.Addf("gm.group_id = %s", params.GroupID)
@@ -406,20 +407,20 @@ func userWhere(params UserListParams) (string, []any) {
 	return where.Build()
 }
 
-func userListQuery(params UserListParams, where string, args []any) postgres.ListQuery {
-	return postgres.ListQuery{
+func userListQuery(params UserListParams, where string, args []any) pglist.Query {
+	return pglist.Query{
 		SelectSQL: userListSelectSQL(params),
 		WhereSQL:  where,
 		Args:      args,
-		OrderKeys: map[string]postgres.OrderExpr{
+		OrderKeys: map[string]pglist.Order{
 			"name":       {SQL: "lower(u.name)"},
 			"email":      {SQL: "lower(u.email)"},
 			"enabled":    {SQL: "u.enabled"},
-			"department": {SQL: "lower(u.department)", NullOrder: postgres.NullsLast},
+			"department": {SQL: "lower(u.department)", NullsLast: true},
 			"created_at": {SQL: "u.created_at"},
 			"updated_at": {SQL: "u.updated_at"},
 		},
-		DefaultOrder: []postgres.OrderExpr{{SQL: "lower(u.name)"}, {SQL: "lower(u.email)"}, {SQL: "u.id"}},
+		DefaultOrder: []pglist.Order{{SQL: "lower(u.name)"}, {SQL: "lower(u.email)"}, {SQL: "u.id"}},
 		Params:       params.ListParams,
 	}
 }
@@ -438,7 +439,7 @@ func effectiveRoleExistsSQL(userAlias string) string {
 )`
 }
 
-func roleFilterSQL(where *postgres.WhereBuilder, values []string) string {
+func roleFilterSQL(where *pglist.Where, values []string) string {
 	roleIDs := make([]int64, 0, len(values))
 	includeNone := false
 	for _, value := range values {

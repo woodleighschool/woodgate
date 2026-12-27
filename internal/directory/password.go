@@ -3,7 +3,7 @@ package directory
 import (
 	"errors"
 
-	"github.com/woodleighschool/goodies/auth/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
 )
 
 // ErrWeakPassword rejects local passwords shorter than 12 bytes.

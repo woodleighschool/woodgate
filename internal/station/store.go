@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/woodleighschool/goodies/listing/pglist"
 	"github.com/woodleighschool/woodgate/internal/fault"
 	"github.com/woodleighschool/woodgate/internal/postgres"
 )
@@ -66,7 +67,7 @@ LEFT JOIN station_rejections AS rejection
     ON rejection.station_id = s.id AND rejection.expires_at > now()`
 
 func (s *Store) List(ctx context.Context, params StationListParams) ([]Station, int, error) {
-	where := postgres.WhereBuilder{}
+	where := pglist.Where{}
 	if params.ListParams.Q != "" {
 		where.Addf("(s.name ILIKE '%%' || %s || '%%' OR l.name ILIKE '%%' || %s || '%%')",
 			params.ListParams.Q, params.ListParams.Q)
@@ -78,11 +79,11 @@ func (s *Store) List(ctx context.Context, params StationListParams) ([]Station, 
 		where.Addf("s.enabled = %s", *params.Enabled)
 	}
 	whereSQL, args := where.Build()
-	rows, count, err := postgres.ListWithCount[stationRow](ctx, s.pool, postgres.ListQuery{
+	rows, count, err := pglist.Collect[stationRow](ctx, s.pool, pglist.Query{
 		SelectSQL: stationSelectSQL,
 		WhereSQL:  whereSQL,
 		Args:      args,
-		OrderKeys: map[string]postgres.OrderExpr{
+		OrderKeys: map[string]pglist.Order{
 			"id":            {SQL: "s.id"},
 			"name":          {SQL: "lower(s.name)"},
 			"location.name": {SQL: "lower(l.name)"},
@@ -91,7 +92,7 @@ func (s *Store) List(ctx context.Context, params StationListParams) ([]Station, 
 			"created_at":    {SQL: "s.created_at"},
 			"updated_at":    {SQL: "s.updated_at"},
 		},
-		DefaultOrder: []postgres.OrderExpr{{SQL: "lower(s.name)"}, {SQL: "s.id"}},
+		DefaultOrder: []pglist.Order{{SQL: "lower(s.name)"}, {SQL: "s.id"}},
 		Params:       params.ListParams,
 	})
 	if err != nil {

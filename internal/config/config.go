@@ -29,20 +29,13 @@ type Config struct {
 	LogLevel            string   `env:"LOG_LEVEL"             envDefault:"info"    validate:"required,oneof=debug info warn error"`
 	CORSAllowedOrigins  []string `env:"CORS_ALLOWED_ORIGINS"                       validate:"dive,web_origin"`
 
-	// OIDC is capability-gated: SSO endpoints only mount when IssuerURL,
-	// ClientID, and ClientSecret are all set.
-	OIDCIssuerURL    string   `env:"OIDC_ISSUER_URL"    validate:"required_with=OIDCClientID OIDCClientSecret,omitempty,https_url"`
-	OIDCClientID     string   `env:"OIDC_CLIENT_ID"     validate:"required_with=OIDCIssuerURL OIDCClientSecret"`
-	OIDCClientSecret string   `env:"OIDC_CLIENT_SECRET" validate:"required_with=OIDCIssuerURL OIDCClientID"`
-	OIDCRedirectURL  string   `env:"OIDC_REDIRECT_URL"`
-	OIDCScopes       []string `env:"OIDC_SCOPES"        envDefault:"openid,email,profile" validate:"min=1,dive,required"`
-	OIDCEmailClaim   string   `env:"OIDC_EMAIL_CLAIM"   envDefault:"email" validate:"required"`
-
-	// Entra sync is capability-gated: TenantID, ClientID, and ClientSecret
-	// must all be set for the sync loop to start.
-	EntraTenantID         string        `env:"ENTRA_TENANT_ID"         validate:"required_with=EntraClientID EntraClientSecret"`
-	EntraClientID         string        `env:"ENTRA_CLIENT_ID"         validate:"required_with=EntraTenantID EntraClientSecret"`
-	EntraClientSecret     string        `env:"ENTRA_CLIENT_SECRET"     validate:"required_with=EntraTenantID EntraClientID"`
+	// Browser sign-in and Graph sync use separate clients in the same tenant.
+	EntraTenantID         string        `env:"ENTRA_TENANT_ID" validate:"required_with=OIDCClientID EntraClientID,omitempty,uuid,ne=00000000-0000-0000-0000-000000000000"`
+	OIDCClientID          string        `env:"OIDC_CLIENT_ID" validate:"required_with=OIDCClientSecret"`
+	OIDCClientSecret      string        `env:"OIDC_CLIENT_SECRET" validate:"required_with=OIDCClientID"`
+	OIDCRedirectURL       string        `env:"OIDC_REDIRECT_URL"`
+	EntraClientID         string        `env:"ENTRA_CLIENT_ID" validate:"required_with=EntraClientSecret"`
+	EntraClientSecret     string        `env:"ENTRA_CLIENT_SECRET" validate:"required_with=EntraClientID"`
 	EntraTransitiveGroups bool          `env:"ENTRA_TRANSITIVE_GROUPS"`
 	EntraSyncInterval     time.Duration `env:"ENTRA_SYNC_INTERVAL" envDefault:"1h" validate:"gt=0"`
 
@@ -81,7 +74,7 @@ const (
 
 // OIDCEnabled reports whether the required OIDC settings are present.
 func (cfg *Config) OIDCEnabled() bool {
-	return cfg.OIDCIssuerURL != "" && cfg.OIDCClientID != "" && cfg.OIDCClientSecret != ""
+	return cfg.EntraTenantID != "" && cfg.OIDCClientID != "" && cfg.OIDCClientSecret != ""
 }
 
 // EntraEnabled reports whether the required Entra sync settings are present.
@@ -118,11 +111,8 @@ func (cfg *Config) Normalize() {
 		cfg.OIDCRedirectURL = cfg.ServerURL + oidcCallbackPath
 	}
 	cfg.LogLevel = strings.ToLower(strings.TrimSpace(cfg.LogLevel))
-	cfg.OIDCIssuerURL = strings.TrimSpace(cfg.OIDCIssuerURL)
 	cfg.OIDCClientID = strings.TrimSpace(cfg.OIDCClientID)
-	cfg.OIDCScopes = normalizeStrings(cfg.OIDCScopes)
-	cfg.OIDCEmailClaim = strings.TrimSpace(cfg.OIDCEmailClaim)
-	cfg.EntraTenantID = strings.TrimSpace(cfg.EntraTenantID)
+	cfg.EntraTenantID = strings.ToLower(strings.TrimSpace(cfg.EntraTenantID))
 	cfg.EntraClientID = strings.TrimSpace(cfg.EntraClientID)
 	cfg.normalizeStorage()
 	cfg.normalizeCORSAllowedOrigins()
@@ -137,6 +127,9 @@ func (cfg *Config) Validate() error {
 			ErrInvalidOIDCRedirectURL,
 			oidcCallbackPath,
 		)
+	}
+	if cfg.EntraTenantID != "" && !cfg.EntraEnabled() && !cfg.OIDCEnabled() {
+		return errors.New("tenant ID requires sign-in or directory sync credentials")
 	}
 	if err := validation.Struct(cfg); err != nil {
 		return err
@@ -204,11 +197,4 @@ func normalizeOrigin(value string) string {
 		parsed.Path = ""
 	}
 	return parsed.String()
-}
-
-func normalizeStrings(values []string) []string {
-	for i := range values {
-		values[i] = strings.TrimSpace(values[i])
-	}
-	return values
 }

@@ -13,8 +13,6 @@ func validConfig() Config {
 		SessionCookieSecure:  true,
 		DatabaseURL:          "postgres://woodgate:woodgate@localhost:5432/woodgate",
 		LogLevel:             "info",
-		OIDCScopes:           []string{"openid", "email", "profile"},
-		OIDCEmailClaim:       "email",
 		OIDCRedirectURL:      "http://localhost:8080/api/auth/sso/callback",
 		EntraSyncInterval:    time.Hour,
 		StorageKind:          "file",
@@ -59,10 +57,35 @@ func TestConfigNormalizesOrigins(t *testing.T) {
 	}
 }
 
-func TestConfigRejectsPartialOIDC(t *testing.T) {
-	cfg := validConfig()
-	cfg.OIDCIssuerURL = "https://login.example/tenant"
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("Validate accepted partial OIDC configuration")
+func TestEntraConfiguration(t *testing.T) {
+	const tenant = "c1c03682-1d6c-4973-9e2f-0c09f7308cce"
+	for _, tc := range []struct {
+		name, tenant, oidcID, oidcSecret, syncID, syncSecret string
+		valid                                                bool
+	}{
+		{name: "disabled", valid: true},
+		{name: "SSO against a synced directory", tenant: tenant, oidcID: "oidc", oidcSecret: "test", valid: true},
+		{name: "sync only", tenant: tenant, syncID: "graph", syncSecret: "test", valid: true},
+		{name: "separate app registrations", tenant: tenant, oidcID: "oidc", oidcSecret: "test", syncID: "graph", syncSecret: "test", valid: true},
+		{name: "missing tenant", oidcID: "oidc", oidcSecret: "test"},
+		{name: "tenant alone", tenant: tenant},
+		{name: "ambiguous tenant", tenant: "common", oidcID: "oidc", oidcSecret: "test"},
+		{name: "zero tenant", tenant: "00000000-0000-0000-0000-000000000000", syncID: "graph", syncSecret: "test"},
+		{name: "missing sync secret", tenant: tenant, oidcID: "oidc", oidcSecret: "test", syncID: "graph"},
+		{name: "missing sign-in secret", tenant: tenant, oidcID: "oidc", syncID: "graph", syncSecret: "test"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validConfig()
+			cfg.EntraTenantID = tc.tenant
+			cfg.OIDCClientID, cfg.OIDCClientSecret = tc.oidcID, tc.oidcSecret
+			cfg.EntraClientID, cfg.EntraClientSecret = tc.syncID, tc.syncSecret
+			err := cfg.Validate()
+			if (err == nil) != tc.valid {
+				t.Fatalf("Validate() = %v, want valid %t", err, tc.valid)
+			}
+			if tc.valid && (cfg.OIDCEnabled() != (tc.oidcID != "") || cfg.EntraEnabled() != (tc.syncID != "")) {
+				t.Fatalf("SSO = %t, sync = %t", cfg.OIDCEnabled(), cfg.EntraEnabled())
+			}
+		})
 	}
 }

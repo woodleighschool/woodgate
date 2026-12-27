@@ -11,17 +11,17 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
-	"github.com/woodleighschool/goodies/auth/authn"
-	"github.com/woodleighschool/goodies/auth/authz"
-	authhttp "github.com/woodleighschool/goodies/auth/http"
-	authhuma "github.com/woodleighschool/goodies/auth/huma"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
+	authhttp "github.com/woodleighschool/goodies/auth/v3/http"
+	authhuma "github.com/woodleighschool/goodies/auth/v3/huma"
 	"github.com/woodleighschool/goodies/bloby"
 	blobyhuma "github.com/woodleighschool/goodies/bloby/huma"
 
+	"github.com/woodleighschool/goodies/listing"
 	"github.com/woodleighschool/woodgate/internal/api"
 	"github.com/woodleighschool/woodgate/internal/checkin"
 	"github.com/woodleighschool/woodgate/internal/directory"
-	"github.com/woodleighschool/woodgate/internal/listing"
 	"github.com/woodleighschool/woodgate/internal/rbac"
 )
 
@@ -35,7 +35,6 @@ const (
 // Dependencies are the services used by the browser check-in API.
 type Dependencies struct {
 	Service       *checkin.Service
-	Authorizer    authhuma.Authorizer
 	Authenticator authhttp.Authenticator
 	Logger        *slog.Logger
 }
@@ -45,13 +44,13 @@ func RegisterAPI(routes api.AppRoutes, deps Dependencies) {
 	registerOperations(routes.Protected, deps)
 	locationContent := routes.Transfers.With(
 		authhttp.RequireAuth(deps.Authenticator, deps.Logger),
-		authhttp.RequirePermission(deps.Authorizer, deps.Logger, rbac.ResourceLocations, authz.View),
+		authhttp.RequirePermission(deps.Logger, rbac.ResourceLocations, authz.View),
 	)
 	locationContent.Get(locationBackgroundPath+"/{id}/content", deps.backgroundContent)
 	locationContent.Get(locationLogoPath+"/{id}/content", deps.logoContent)
 	checkinContent := routes.Transfers.With(
 		authhttp.RequireAuth(deps.Authenticator, deps.Logger),
-		authhttp.RequirePermission(deps.Authorizer, deps.Logger, rbac.ResourceCheckins, authz.View),
+		authhttp.RequirePermission(deps.Logger, rbac.ResourceCheckins, authz.View),
 	)
 	checkinContent.Get(checkinPath+"/photo", deps.checkinPhoto)
 }
@@ -60,14 +59,16 @@ func RegisterAPI(routes api.AppRoutes, deps Dependencies) {
 func RegisterOpenAPI(routes api.AppRoutes) { registerOperations(routes.Protected, Dependencies{}) }
 
 type locationListInput struct {
-	api.ListQueryInput
+	listing.Input
 
 	Enabled api.OptionalParam[bool] `query:"enabled,omitempty"`
 }
-type locationGroupListInput struct{ api.ListQueryInput }
-type locationListOutput struct{ Body api.Page[checkin.Location] }
+type locationGroupListInput struct{ listing.Input }
+type locationListOutput struct {
+	Body listing.Page[checkin.Location]
+}
 type locationGroupListOutput struct {
-	Body api.Page[directory.GroupSummary]
+	Body listing.Page[directory.GroupSummary]
 }
 type locationOutput struct{ Body checkin.Location }
 type locationCreateInput struct{ Body checkin.LocationMutation }
@@ -80,7 +81,7 @@ type locationPutInput struct {
 }
 
 type checkinListInput struct {
-	api.ListQueryInput
+	listing.Input
 
 	LocationID     int64                        `query:"location_id,omitempty" minimum:"1"`
 	UserID         int64                        `query:"user_id,omitempty" minimum:"1"`
@@ -89,7 +90,7 @@ type checkinListInput struct {
 	OccurredFrom   api.OptionalParam[time.Time] `query:"occurred_from,omitempty"`
 	OccurredBefore api.OptionalParam[time.Time] `query:"occurred_before,omitempty"`
 }
-type checkinListOutput struct{ Body api.Page[checkin.Checkin] }
+type checkinListOutput struct{ Body listing.Page[checkin.Checkin] }
 type checkinDepartmentListOutput struct {
 	Body struct {
 		Items []string `json:"items"`
@@ -101,17 +102,17 @@ type checkinLocationListOutput struct {
 	}
 }
 type checkinUserOutput struct{ Body checkin.PersonSummary }
-type availableLocationListInput struct{ api.ListQueryInput }
+type availableLocationListInput struct{ listing.Input }
 type availableLocationListOutput struct {
-	Body api.Page[checkin.LocationSummary]
+	Body listing.Page[checkin.LocationSummary]
 }
 type checkinPeopleInput struct {
-	api.ListQueryInput
+	listing.Input
 
 	LocationID int64 `query:"location_id" minimum:"1" required:"true"`
 }
 type checkinPeopleOutput struct {
-	Body api.Page[checkin.PersonSummary]
+	Body listing.Page[checkin.PersonSummary]
 }
 
 type checkinOutput struct{ Body checkin.Checkin }
@@ -124,9 +125,9 @@ type checkinIDInput struct {
 	ID int64 `path:"id"`
 }
 
-type attachmentListInput struct{ api.ListQueryInput }
+type attachmentListInput struct{ listing.Input }
 type attachmentListOutput struct {
-	Body api.Page[attachmentObjectView]
+	Body listing.Page[attachmentObjectView]
 }
 type attachmentUploadInput struct {
 	Body struct {
@@ -160,33 +161,36 @@ type attachmentObjectOutput struct{ Body attachmentObjectView }
 func registerOperations(routes huma.API, deps Dependencies) {
 	registerLocations(routes, deps)
 	registerCheckins(routes, deps)
-	registerLocationAttachments(routes, deps)
 }
 
 func registerLocations(routes huma.API, deps Dependencies) {
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceLocations, authz.View, huma.Operation{
+	locationAPI := authhuma.ResourceAPI(routes, deps.Logger, rbac.ResourceLocations)
+	editLocations := authhuma.RequireAPI(routes, deps.Logger, authz.Requirement{Resource: rbac.ResourceLocations, Access: authz.Edit})
+	registerLocationAttachments(locationAPI, deps)
+
+	huma.Register(locationAPI, huma.Operation{
 		OperationID: "list-locations", Method: http.MethodGet, Path: "/api/locations", Tags: []string{api.TagLocations}, Summary: "List locations",
-	}), func(ctx context.Context, input *locationListInput) (*locationListOutput, error) {
+	}, func(ctx context.Context, input *locationListInput) (*locationListOutput, error) {
 		items, count, err := deps.Service.ListLocations(ctx, checkin.LocationListParams{ListParams: input.Params(), Enabled: input.Enabled.Pointer()})
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "list-locations", "location", err)
 		}
-		return &locationListOutput{Body: api.Page[checkin.Location]{Items: items, Count: count}}, nil
+		return &locationListOutput{Body: listing.Page[checkin.Location]{Items: items, Count: count}}, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceLocations, authz.Edit, huma.Operation{
+	huma.Register(editLocations, huma.Operation{
 		OperationID: "list-location-groups", Method: http.MethodGet, Path: "/api/locations/groups", Tags: []string{api.TagLocations}, Summary: "List location group choices",
-	}), func(ctx context.Context, input *locationGroupListInput) (*locationGroupListOutput, error) {
+	}, func(ctx context.Context, input *locationGroupListInput) (*locationGroupListOutput, error) {
 		items, count, err := deps.Service.ListLocationGroupChoices(ctx, input.Params())
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "list-location-groups", "directory group", err)
 		}
-		return &locationGroupListOutput{Body: api.Page[directory.GroupSummary]{Items: items, Count: count}}, nil
+		return &locationGroupListOutput{Body: listing.Page[directory.GroupSummary]{Items: items, Count: count}}, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceLocations, authz.Edit, huma.Operation{
+	huma.Register(locationAPI, huma.Operation{
 		OperationID: "create-location", Method: http.MethodPost, Path: "/api/locations", Tags: []string{api.TagLocations}, Summary: "Create a location", DefaultStatus: http.StatusCreated,
-	}), func(ctx context.Context, input *locationCreateInput) (*locationOutput, error) {
+	}, func(ctx context.Context, input *locationCreateInput) (*locationOutput, error) {
 		item, err := deps.Service.CreateLocation(ctx, input.Body)
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "create-location", "location", err)
@@ -194,9 +198,9 @@ func registerLocations(routes huma.API, deps Dependencies) {
 		return &locationOutput{Body: *item}, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceLocations, authz.View, huma.Operation{
+	huma.Register(locationAPI, huma.Operation{
 		OperationID: "get-location", Method: http.MethodGet, Path: locationPath, Tags: []string{api.TagLocations}, Summary: "Get a location",
-	}), func(ctx context.Context, input *locationIDInput) (*locationOutput, error) {
+	}, func(ctx context.Context, input *locationIDInput) (*locationOutput, error) {
 		item, err := deps.Service.GetLocation(ctx, input.ID)
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "get-location", "location", err, "location_id", input.ID)
@@ -204,9 +208,9 @@ func registerLocations(routes huma.API, deps Dependencies) {
 		return &locationOutput{Body: *item}, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceLocations, authz.Edit, huma.Operation{
+	huma.Register(locationAPI, huma.Operation{
 		OperationID: "update-location", Method: http.MethodPut, Path: locationPath, Tags: []string{api.TagLocations}, Summary: "Update a location",
-	}), func(ctx context.Context, input *locationPutInput) (*locationOutput, error) {
+	}, func(ctx context.Context, input *locationPutInput) (*locationOutput, error) {
 		item, err := deps.Service.UpdateLocation(ctx, input.ID, input.Body)
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "update-location", "location", err, "location_id", input.ID)
@@ -214,9 +218,9 @@ func registerLocations(routes huma.API, deps Dependencies) {
 		return &locationOutput{Body: *item}, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceLocations, authz.Edit, huma.Operation{
+	huma.Register(locationAPI, huma.Operation{
 		OperationID: "delete-location", Method: http.MethodDelete, Path: locationPath, Tags: []string{api.TagLocations}, Summary: "Delete a location", DefaultStatus: http.StatusNoContent,
-	}), func(ctx context.Context, input *locationIDInput) (*struct{}, error) {
+	}, func(ctx context.Context, input *locationIDInput) (*struct{}, error) {
 		if err := deps.Service.DeleteLocation(ctx, input.ID); err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "delete-location", "location", err, "location_id", input.ID)
 		}
@@ -225,27 +229,30 @@ func registerLocations(routes huma.API, deps Dependencies) {
 }
 
 func registerCheckins(routes huma.API, deps Dependencies) {
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceCheckins, authz.Edit, huma.Operation{
+	checkinAPI := authhuma.ResourceAPI(routes, deps.Logger, rbac.ResourceCheckins)
+	editCheckins := authhuma.RequireAPI(routes, deps.Logger, authz.Requirement{Resource: rbac.ResourceCheckins, Access: authz.Edit})
+
+	huma.Register(editCheckins, huma.Operation{
 		OperationID: "list-checkin-available-locations", Method: http.MethodGet, Path: "/api/checkins/available-locations", Tags: []string{api.TagCheckins}, Summary: "List locations for recording a check-in",
-	}), func(ctx context.Context, input *availableLocationListInput) (*availableLocationListOutput, error) {
+	}, func(ctx context.Context, input *availableLocationListInput) (*availableLocationListOutput, error) {
 		items, count, err := deps.Service.ListAvailableLocations(ctx, input.Params())
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "list-checkin-available-locations", "location choices", err)
 		}
-		return &availableLocationListOutput{Body: api.Page[checkin.LocationSummary]{Items: items, Count: count}}, nil
+		return &availableLocationListOutput{Body: listing.Page[checkin.LocationSummary]{Items: items, Count: count}}, nil
 	})
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceCheckins, authz.Edit, huma.Operation{
+	huma.Register(editCheckins, huma.Operation{
 		OperationID: "list-checkin-people", Method: http.MethodGet, Path: "/api/checkins/people", Tags: []string{api.TagCheckins}, Summary: "List eligible people for a check-in",
-	}), func(ctx context.Context, input *checkinPeopleInput) (*checkinPeopleOutput, error) {
+	}, func(ctx context.Context, input *checkinPeopleInput) (*checkinPeopleOutput, error) {
 		items, count, err := deps.Service.ListEligiblePeople(ctx, input.LocationID, input.Params())
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "list-checkin-people", "person choices", err)
 		}
-		return &checkinPeopleOutput{Body: api.Page[checkin.PersonSummary]{Items: items, Count: count}}, nil
+		return &checkinPeopleOutput{Body: listing.Page[checkin.PersonSummary]{Items: items, Count: count}}, nil
 	})
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceCheckins, authz.View, huma.Operation{
+	huma.Register(checkinAPI, huma.Operation{
 		OperationID: "list-checkin-departments", Method: http.MethodGet, Path: "/api/checkins/departments", Tags: []string{api.TagCheckins}, Summary: "List check-in department choices",
-	}), func(ctx context.Context, _ *struct{}) (*checkinDepartmentListOutput, error) {
+	}, func(ctx context.Context, _ *struct{}) (*checkinDepartmentListOutput, error) {
 		items, err := deps.Service.ListCheckinDepartments(ctx)
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "list-checkin-departments", "check-in department choices", err)
@@ -255,9 +262,9 @@ func registerCheckins(routes huma.API, deps Dependencies) {
 		return output, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceCheckins, authz.View, huma.Operation{
+	huma.Register(checkinAPI, huma.Operation{
 		OperationID: "list-checkin-locations", Method: http.MethodGet, Path: "/api/checkins/locations", Tags: []string{api.TagCheckins}, Summary: "List check-in location choices",
-	}), func(ctx context.Context, _ *struct{}) (*checkinLocationListOutput, error) {
+	}, func(ctx context.Context, _ *struct{}) (*checkinLocationListOutput, error) {
 		items, err := deps.Service.ListCheckinLocations(ctx)
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "list-checkin-locations", "check-in location choices", err)
@@ -267,9 +274,9 @@ func registerCheckins(routes huma.API, deps Dependencies) {
 		return output, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceCheckins, authz.View, huma.Operation{
+	huma.Register(checkinAPI, huma.Operation{
 		OperationID: "get-checkin-user", Method: http.MethodGet, Path: "/api/checkins/users/{id}", Tags: []string{api.TagCheckins}, Summary: "Get a check-in user summary",
-	}), func(ctx context.Context, input *checkinIDInput) (*checkinUserOutput, error) {
+	}, func(ctx context.Context, input *checkinIDInput) (*checkinUserOutput, error) {
 		person, err := deps.Service.GetCheckinUser(ctx, input.ID)
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "get-checkin-user", "user", err)
@@ -277,21 +284,21 @@ func registerCheckins(routes huma.API, deps Dependencies) {
 		return &checkinUserOutput{Body: *person}, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceCheckins, authz.View, huma.Operation{OperationID: "list-checkins", Method: http.MethodGet, Path: "/api/checkins", Tags: []string{api.TagCheckins}, Summary: "List check-ins"}), func(ctx context.Context, input *checkinListInput) (*checkinListOutput, error) {
+	huma.Register(checkinAPI, huma.Operation{OperationID: "list-checkins", Method: http.MethodGet, Path: "/api/checkins", Tags: []string{api.TagCheckins}, Summary: "List check-ins"}, func(ctx context.Context, input *checkinListInput) (*checkinListOutput, error) {
 		items, count, err := deps.Service.ListCheckins(ctx, checkin.CheckinListParams{ListParams: input.Params(), LocationID: input.LocationID, UserID: input.UserID, Direction: input.Direction, Departments: input.Departments, OccurredFrom: input.OccurredFrom.Pointer(), OccurredBefore: input.OccurredBefore.Pointer()})
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "list-checkins", "check-in", err)
 		}
-		return &checkinListOutput{Body: api.Page[checkin.Checkin]{Items: items, Count: count}}, nil
+		return &checkinListOutput{Body: listing.Page[checkin.Checkin]{Items: items, Count: count}}, nil
 	})
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceCheckins, authz.View, huma.Operation{OperationID: "get-checkin", Method: http.MethodGet, Path: checkinPath, Tags: []string{api.TagCheckins}, Summary: "Get a check-in"}), func(ctx context.Context, input *checkinIDInput) (*checkinOutput, error) {
+	huma.Register(checkinAPI, huma.Operation{OperationID: "get-checkin", Method: http.MethodGet, Path: checkinPath, Tags: []string{api.TagCheckins}, Summary: "Get a check-in"}, func(ctx context.Context, input *checkinIDInput) (*checkinOutput, error) {
 		item, err := deps.Service.GetCheckin(ctx, input.ID)
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "get-checkin", "check-in", err, "checkin_id", input.ID)
 		}
 		return &checkinOutput{Body: *item}, nil
 	})
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceCheckins, authz.Edit, huma.Operation{OperationID: "create-checkin", Method: http.MethodPost, Path: "/api/checkins", Tags: []string{api.TagCheckins}, Summary: "Create a check-in", DefaultStatus: http.StatusCreated}), func(ctx context.Context, input *checkinCreateInput) (*checkinOutput, error) {
+	huma.Register(checkinAPI, huma.Operation{OperationID: "create-checkin", Method: http.MethodPost, Path: "/api/checkins", Tags: []string{api.TagCheckins}, Summary: "Create a check-in", DefaultStatus: http.StatusCreated}, func(ctx context.Context, input *checkinCreateInput) (*checkinOutput, error) {
 		user, err := authn.RequirePrincipal(ctx)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("not authenticated")
@@ -303,9 +310,9 @@ func registerCheckins(routes huma.API, deps Dependencies) {
 		return &checkinOutput{Body: *item}, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceCheckins, authz.Edit, huma.Operation{
+	huma.Register(checkinAPI, huma.Operation{
 		OperationID: "update-checkin", Method: http.MethodPut, Path: checkinPath, Tags: []string{api.TagCheckins}, Summary: "Update a check-in",
-	}), func(ctx context.Context, input *checkinPutInput) (*checkinOutput, error) {
+	}, func(ctx context.Context, input *checkinPutInput) (*checkinOutput, error) {
 		item, err := deps.Service.UpdateCheckin(ctx, input.ID, input.Body)
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, "update-checkin", "check-in", err, "checkin_id", input.ID)
@@ -341,10 +348,10 @@ type locationAttachmentRegistration struct {
 }
 
 func registerLocationAttachment(routes huma.API, deps Dependencies, registration locationAttachmentRegistration) {
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceLocations, authz.View, huma.Operation{
+	huma.Register(routes, huma.Operation{
 		OperationID: registration.listOperation, Method: http.MethodGet, Path: registration.path,
 		Tags: []string{api.TagLocations}, Summary: "List location " + registration.kind + "s",
-	}), func(ctx context.Context, input *attachmentListInput) (*attachmentListOutput, error) {
+	}, func(ctx context.Context, input *attachmentListInput) (*attachmentListOutput, error) {
 		objects, count, err := registration.list(ctx, input.Params())
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, registration.listOperation, "location "+registration.kind, err)
@@ -353,13 +360,13 @@ func registerLocationAttachment(routes huma.API, deps Dependencies, registration
 		for i, object := range objects {
 			items[i] = newAttachmentObjectView(object, registration.path)
 		}
-		return &attachmentListOutput{Body: api.Page[attachmentObjectView]{Items: items, Count: count}}, nil
+		return &attachmentListOutput{Body: listing.Page[attachmentObjectView]{Items: items, Count: count}}, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceLocations, authz.Edit, huma.Operation{
+	huma.Register(routes, huma.Operation{
 		OperationID: registration.uploadOperation, Method: http.MethodPost, Path: registration.path,
 		Tags: []string{api.TagLocations}, Summary: "Create a location " + registration.kind + " upload", DefaultStatus: http.StatusCreated,
-	}), func(ctx context.Context, input *attachmentUploadInput) (*directUploadOutput, error) {
+	}, func(ctx context.Context, input *attachmentUploadInput) (*directUploadOutput, error) {
 		object, target, err := registration.begin(ctx, input.Body.Filename, input.Body.Content)
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, registration.uploadOperation, "location "+registration.kind+" upload", err)
@@ -367,10 +374,10 @@ func registerLocationAttachment(routes huma.API, deps Dependencies, registration
 		return &directUploadOutput{Body: directUploadTarget{ObjectID: object.ID, Upload: blobyhuma.UploadAction(target)}}, nil
 	})
 
-	huma.Register(routes, authhuma.Require(routes, deps.Authorizer, deps.Logger, rbac.ResourceLocations, authz.Edit, huma.Operation{
+	huma.Register(routes, huma.Operation{
 		OperationID: registration.setOperation, Method: http.MethodPut, Path: locationPath + "/" + registration.kind,
 		Tags: []string{api.TagLocations}, Summary: "Set a location " + registration.kind,
-	}), func(ctx context.Context, input *attachmentPutInput) (*attachmentObjectOutput, error) {
+	}, func(ctx context.Context, input *attachmentPutInput) (*attachmentObjectOutput, error) {
 		object, err := registration.set(ctx, input.ID, input.Body.ObjectID)
 		if err != nil {
 			return nil, api.ResourceError(ctx, deps.Logger, registration.setOperation, "location "+registration.kind, err,

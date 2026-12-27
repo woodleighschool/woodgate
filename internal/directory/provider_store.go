@@ -7,33 +7,64 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	graph "github.com/woodleighschool/goodies/entra"
 	"github.com/woodleighschool/woodgate/internal/postgres"
 )
 
-// ApplyProviderSnapshot reconciles a source-owned snapshot in one transaction.
-func (s *Store) ApplyProviderSnapshot(
-	ctx context.Context,
-	source Source,
-	snapshot ProviderSnapshot,
-) error {
-	if source == SourceLocal {
-		return errors.New("directory: local source cannot apply provider snapshot")
-	}
+// ApplyEntraSnapshot reconciles an Entra snapshot in one transaction.
+func (s *Store) ApplyEntraSnapshot(ctx context.Context, snapshot graph.Snapshot) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := stageProviderSnapshot(ctx, tx, snapshot); err != nil {
+		if err := stageEntraSnapshot(ctx, tx, snapshot); err != nil {
 			return err
 		}
-		if err := reconcileUserSnapshot(ctx, tx, source); err != nil {
+		if err := bindEntraTenant(ctx, tx, snapshot.TenantID.String()); err != nil {
 			return err
 		}
-		if err := reconcileGroupSnapshot(ctx, tx, source); err != nil {
+		if err := reconcileUserSnapshot(ctx, tx); err != nil {
 			return err
 		}
-		return reconcileGroupMembershipSnapshot(ctx, tx, source)
+		if err := reconcileGroupSnapshot(ctx, tx); err != nil {
+			return err
+		}
+		return reconcileGroupMembershipSnapshot(ctx, tx)
 	})
 }
 
-func stageProviderSnapshot(ctx context.Context, tx pgx.Tx, snapshot ProviderSnapshot) error {
+// Commit the binding only when reconciliation succeeds. A new tenant must
+// never inherit the current directory's accounts or grants.
+func bindEntraTenant(ctx context.Context, tx pgx.Tx, tenant string) error {
+	tag, err := tx.Exec(ctx, `INSERT INTO entra_directory (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING`, tenant)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		var matches bool
+		if err := tx.QueryRow(ctx, `SELECT tenant_id = $1 FROM entra_directory`, tenant).Scan(&matches); err != nil {
+			return err
+		}
+		if !matches {
+			return errors.New("directory belongs to a different Entra tenant")
+		}
+		return nil
+	}
+
+	// On upgrade there is no tenant on file. Refuse to replace an entire
+	// existing directory without a single matching Graph object ID.
+	var unrelated bool
+	if err := tx.QueryRow(ctx, `
+SELECT (EXISTS (SELECT FROM users WHERE source = 'entra' AND deleted_at IS NULL)
+        OR EXISTS (SELECT FROM directory_groups WHERE source = 'entra'))
+  AND NOT EXISTS (SELECT FROM users JOIN directory_user_snapshot USING (external_id) WHERE source = 'entra')
+  AND NOT EXISTS (SELECT FROM directory_groups JOIN directory_group_snapshot USING (external_id) WHERE source = 'entra')`).Scan(&unrelated); err != nil {
+		return err
+	}
+	if unrelated {
+		return errors.New("first Entra sync has no users or groups in common with the existing directory, verify the tenant ID")
+	}
+	return nil
+}
+
+func stageEntraSnapshot(ctx context.Context, tx pgx.Tx, snapshot graph.Snapshot) error {
 	if _, err := tx.Exec(ctx, `
 CREATE TEMP TABLE IF NOT EXISTS directory_group_snapshot (
     position bigint NOT NULL,
@@ -122,7 +153,7 @@ CREATE TEMP TABLE IF NOT EXISTS directory_user_snapshot (
 	return err
 }
 
-func reconcileGroupSnapshot(ctx context.Context, tx pgx.Tx, source Source) error {
+func reconcileGroupSnapshot(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `
 INSERT INTO directory_groups (source, external_id, display_name, mail_nickname)
 SELECT
@@ -144,7 +175,7 @@ ON CONFLICT (source, external_id) DO UPDATE SET
     mail_nickname = EXCLUDED.mail_nickname,
     updated_at = now()
 WHERE (directory_groups.display_name, directory_groups.mail_nickname)
-      IS DISTINCT FROM (EXCLUDED.display_name, EXCLUDED.mail_nickname)`, string(source)); err != nil {
+      IS DISTINCT FROM (EXCLUDED.display_name, EXCLUDED.mail_nickname)`, string(SourceEntra)); err != nil {
 		return err
 	}
 
@@ -155,11 +186,11 @@ WHERE groups.source = $1::directory_source
       SELECT 1
       FROM directory_group_snapshot snapshot
       WHERE snapshot.external_id = groups.external_id
-  )`, string(source))
+  )`, string(SourceEntra))
 	return err
 }
 
-func reconcileUserSnapshot(ctx context.Context, tx pgx.Tx, source Source) error {
+func reconcileUserSnapshot(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `
 MERGE INTO users AS u
 USING (
@@ -195,18 +226,18 @@ WHEN NOT MATCHED BY TARGET THEN INSERT (
     snapshot.mail_nickname, snapshot.given_name, snapshot.family_name, snapshot.department, snapshot.enabled
 )
 WHEN NOT MATCHED BY SOURCE AND u.source = $1::directory_source AND u.deleted_at IS NULL
-    THEN UPDATE SET deleted_at = now(), updated_at = now()`, string(source))
+    THEN UPDATE SET deleted_at = now(), updated_at = now()`, string(SourceEntra))
 	return err
 }
 
-func reconcileGroupMembershipSnapshot(ctx context.Context, tx pgx.Tx, source Source) error {
+func reconcileGroupMembershipSnapshot(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `
 DELETE FROM directory_group_memberships membership
 USING users, directory_groups groups
 WHERE membership.user_id = users.id
   AND membership.group_id = groups.id
   AND users.source = $1::directory_source
-  AND groups.source = $1::directory_source`, string(source)); err != nil {
+  AND groups.source = $1::directory_source`, string(SourceEntra)); err != nil {
 		return err
 	}
 
@@ -228,6 +259,6 @@ JOIN users
 JOIN directory_groups groups
   ON groups.source = $1::directory_source
  AND groups.external_id = membership.group_external_id
-ON CONFLICT DO NOTHING`, string(source))
+ON CONFLICT DO NOTHING`, string(SourceEntra))
 	return err
 }

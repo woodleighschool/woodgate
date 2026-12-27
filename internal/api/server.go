@@ -15,8 +15,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/rs/cors"
-	"github.com/woodleighschool/goodies/auth/authn"
-	authhuma "github.com/woodleighschool/goodies/auth/huma"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	authhuma "github.com/woodleighschool/goodies/auth/v3/huma"
+	"github.com/woodleighschool/goodies/logging"
 
 	"github.com/woodleighschool/woodgate/internal/api/middleware"
 	"github.com/woodleighschool/woodgate/internal/config"
@@ -65,7 +66,6 @@ type Routes struct {
 type AppRoutes struct {
 	PasswordLogin huma.API
 	Session       huma.API
-	Logout        huma.API
 	Protected     huma.API
 	Router        chi.Router
 	Transfers     chi.Router
@@ -173,7 +173,7 @@ func newProtocolRoutes(
 	compression func(http.Handler) http.Handler,
 	logger *slog.Logger,
 ) ProtocolRoutes {
-	requestLogger := middleware.RequestLogger(logger)
+	requestLogger := logging.Requests(logger)
 	return ProtocolRoutes{
 		Ordinary:   r.With(requestTimeoutMiddleware(defaultRequestTimeout), compression, requestLogger),
 		Transfers:  r.With(requestLogger),
@@ -186,7 +186,7 @@ func newBrowserRoutes(
 	compression func(http.Handler) http.Handler,
 	options ServerOptions,
 ) (AppRoutes, chi.Router) {
-	requestLogger := middleware.RequestLogger(options.Logger)
+	requestLogger := logging.Requests(options.Logger)
 	storageTransfers := r.With(requestLogger)
 
 	sessionMiddleware := options.SessionManager.LoadAndSave
@@ -197,7 +197,7 @@ func newBrowserRoutes(
 		requestTimeoutMiddleware(defaultRequestTimeout),
 		compression,
 		requestLogger,
-		options.Authn.LimitPasswordLogin,
+		authn.LimitPasswordLogin,
 		sessionMiddleware,
 		crossOriginProtection,
 	)
@@ -237,49 +237,21 @@ func newAppRoutes(
 	authenticator authhuma.Authenticator,
 	logger *slog.Logger,
 ) AppRoutes {
-	session := huma.NewGroup(apis.ordinary)
-	session.UseMiddleware(authhuma.OptionalAuth(apis.ordinary, authenticator, logger))
-
-	protected := newProtectedGroup(apis.ordinary, authenticator, logger)
-
 	return AppRoutes{
 		PasswordLogin: apis.passwordLogin,
-		Session:       session,
-		Logout:        apis.ordinary,
-		Protected:     protected,
+		Session:       apis.ordinary,
+		Protected:     authhuma.ProtectedAPI(apis.ordinary, authenticator, logger),
 		Router:        ordinaryRouter,
 		Transfers:     transferRouter,
 	}
 }
 
-// NewSchema returns an app API and route surfaces configured for OpenAPI
-// registration without runtime authentication middleware.
+// NewSchema uses the same route groups as the server for OpenAPI generation.
 func NewSchema(version string) (huma.API, AppRoutes) {
 	r := chi.NewRouter()
 	apis := newAppAPIs(r, r, version)
 
-	session := huma.NewGroup(apis.ordinary)
-	protected := newDocumentedProtectedGroup(apis.ordinary)
-
-	return apis.ordinary, AppRoutes{
-		PasswordLogin: apis.passwordLogin,
-		Session:       session,
-		Logout:        apis.ordinary,
-		Protected:     protected,
-	}
-}
-
-func newProtectedGroup(api huma.API, authenticator authhuma.Authenticator, logger *slog.Logger) *huma.Group {
-	protected := huma.NewGroup(api)
-	protected.UseMiddleware(authhuma.RequireAuth(api, authenticator, logger))
-	protected.UseModifier(authhuma.ProtectedOperation(api))
-	return protected
-}
-
-func newDocumentedProtectedGroup(api huma.API) *huma.Group {
-	protected := huma.NewGroup(api)
-	protected.UseModifier(authhuma.ProtectedOperation(api))
-	return protected
+	return apis.ordinary, newAppRoutes(nil, nil, apis, nil, nil)
 }
 
 // humaConfig returns the Huma config shared by serve and openapi.

@@ -13,9 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/woodleighschool/goodies/bloby"
+	"github.com/woodleighschool/goodies/listing"
+	"github.com/woodleighschool/goodies/listing/pglist"
 	"github.com/woodleighschool/woodgate/internal/directory"
 	"github.com/woodleighschool/woodgate/internal/fault"
-	"github.com/woodleighschool/woodgate/internal/listing"
 	"github.com/woodleighschool/woodgate/internal/postgres"
 	"github.com/woodleighschool/woodgate/internal/station"
 )
@@ -69,8 +70,8 @@ LEFT JOIN storage_objects background ON background.id = l.background_object_id
 LEFT JOIN storage_objects logo ON logo.id = l.logo_object_id`
 
 func (s *Store) ListLocations(ctx context.Context, params LocationListParams) ([]Location, int, error) {
-	params.ListParams = listingNormalize(params.ListParams)
-	var where postgres.WhereBuilder
+	params.ListParams = listing.Normalize(params.ListParams)
+	var where pglist.Where
 	if params.ListParams.Q != "" {
 		where.Addf("(l.name ILIKE '%%' || %s || '%%' OR l.description ILIKE '%%' || %s || '%%')", params.ListParams.Q, params.ListParams.Q)
 	}
@@ -78,15 +79,15 @@ func (s *Store) ListLocations(ctx context.Context, params LocationListParams) ([
 		where.Addf("l.enabled = %s", *params.Enabled)
 	}
 	whereSQL, args := where.Build()
-	rows, count, err := postgres.ListWithCount[locationRow](ctx, s.pool, postgres.ListQuery{
+	rows, count, err := pglist.Collect[locationRow](ctx, s.pool, pglist.Query{
 		SelectSQL: locationSelectSQL,
 		WhereSQL:  whereSQL,
 		Args:      args,
-		OrderKeys: map[string]postgres.OrderExpr{
+		OrderKeys: map[string]pglist.Order{
 			"id": {SQL: "l.id"}, "name": {SQL: "lower(l.name)"}, "enabled": {SQL: "l.enabled"},
 			"created_at": {SQL: "l.created_at"}, "updated_at": {SQL: "l.updated_at"},
 		},
-		DefaultOrder: []postgres.OrderExpr{{SQL: "lower(l.name)"}, {SQL: "l.id"}},
+		DefaultOrder: []pglist.Order{{SQL: "lower(l.name)"}, {SQL: "l.id"}},
 		Params:       params.ListParams,
 	})
 	if err != nil {
@@ -106,7 +107,7 @@ func (s *Store) ListLocationGroupChoices(
 	ctx context.Context,
 	params listing.Params,
 ) ([]directory.GroupSummary, int, error) {
-	var where postgres.WhereBuilder
+	var where pglist.Where
 	if params.Q != "" {
 		where.Addf(`(
             group_row.display_name ILIKE '%%' || %s || '%%'
@@ -114,18 +115,18 @@ func (s *Store) ListLocationGroupChoices(
         )`, params.Q, params.Q)
 	}
 	whereSQL, args := where.Build()
-	return postgres.ListWithCount[directory.GroupSummary](ctx, s.pool, postgres.ListQuery{
+	return pglist.Collect[directory.GroupSummary](ctx, s.pool, pglist.Query{
 		SelectSQL: `SELECT group_row.id, group_row.source::text AS source,
             group_row.display_name, COALESCE(group_row.mail_nickname, '') AS mail_nickname
             FROM directory_groups AS group_row`,
 		WhereSQL: whereSQL,
 		Args:     args,
-		OrderKeys: map[string]postgres.OrderExpr{
+		OrderKeys: map[string]pglist.Order{
 			"display_name":  {SQL: "lower(group_row.display_name)"},
-			"mail_nickname": {SQL: "lower(group_row.mail_nickname)", NullOrder: postgres.NullsLast},
+			"mail_nickname": {SQL: "lower(group_row.mail_nickname)", NullsLast: true},
 			"source":        {SQL: "group_row.source"},
 		},
-		DefaultOrder: []postgres.OrderExpr{
+		DefaultOrder: []pglist.Order{
 			{SQL: "lower(group_row.display_name)"},
 			{SQL: "group_row.id"},
 		},
@@ -137,19 +138,19 @@ func (s *Store) ListStationLocationChoices(
 	ctx context.Context,
 	params listing.Params,
 ) ([]station.Location, int, error) {
-	var where postgres.WhereBuilder
+	var where pglist.Where
 	if params.Q != "" {
 		where.Addf("name ILIKE '%%' || %s || '%%'", params.Q)
 	}
 	whereSQL, args := where.Build()
-	return postgres.ListWithCount[station.Location](ctx, s.pool, postgres.ListQuery{
+	return pglist.Collect[station.Location](ctx, s.pool, pglist.Query{
 		SelectSQL: "SELECT id, name FROM locations",
 		WhereSQL:  whereSQL,
 		Args:      args,
-		OrderKeys: map[string]postgres.OrderExpr{
+		OrderKeys: map[string]pglist.Order{
 			"name": {SQL: "lower(name)"},
 		},
-		DefaultOrder: []postgres.OrderExpr{{SQL: "lower(name)"}, {SQL: "id"}},
+		DefaultOrder: []pglist.Order{{SQL: "lower(name)"}, {SQL: "id"}},
 		Params:       params,
 	})
 }
@@ -402,7 +403,7 @@ LEFT JOIN app_keys k ON k.id=c.app_key_id
 LEFT JOIN stations station ON station.id=c.station_id`
 
 func (s *Store) ListCheckins(ctx context.Context, params CheckinListParams) ([]Checkin, int, error) {
-	var where postgres.WhereBuilder
+	var where pglist.Where
 	if params.ListParams.Q != "" {
 		where.Addf("(u.name ILIKE '%%'||%s||'%%' OR u.email ILIKE '%%'||%s||'%%' OR l.name ILIKE '%%'||%s||'%%' OR c.notes ILIKE '%%'||%s||'%%')", params.ListParams.Q, params.ListParams.Q, params.ListParams.Q, params.ListParams.Q)
 	}
@@ -425,9 +426,9 @@ func (s *Store) ListCheckins(ctx context.Context, params CheckinListParams) ([]C
 		where.Addf("c.occurred_at < %s", *params.OccurredBefore)
 	}
 	whereSQL, args := where.Build()
-	rows, count, err := postgres.ListWithCount[checkinRow](ctx, s.pool, postgres.ListQuery{SelectSQL: checkinSelectSQL, WhereSQL: whereSQL, Args: args,
-		OrderKeys:    map[string]postgres.OrderExpr{"id": {SQL: "c.id"}, "user": {SQL: "lower(u.name)"}, "department": {SQL: "lower(u.department)", NullOrder: postgres.NullsLast}, "location": {SQL: "lower(l.name)"}, "direction": {SQL: "c.direction"}, "occurred_at": {SQL: "c.occurred_at"}},
-		DefaultOrder: []postgres.OrderExpr{{SQL: "c.occurred_at", Descending: true}, {SQL: "c.id", Descending: true}}, Params: params.ListParams})
+	rows, count, err := pglist.Collect[checkinRow](ctx, s.pool, pglist.Query{SelectSQL: checkinSelectSQL, WhereSQL: whereSQL, Args: args,
+		OrderKeys:    map[string]pglist.Order{"id": {SQL: "c.id"}, "user": {SQL: "lower(u.name)"}, "department": {SQL: "lower(u.department)", NullsLast: true}, "location": {SQL: "lower(l.name)"}, "direction": {SQL: "c.direction"}, "occurred_at": {SQL: "c.occurred_at"}},
+		DefaultOrder: []pglist.Order{{SQL: "c.occurred_at", Descending: true}, {SQL: "c.id", Descending: true}}, Params: params.ListParams})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -456,16 +457,16 @@ ORDER BY l.name,l.id`)
 }
 
 func (s *Store) ListAvailableLocations(ctx context.Context, params listing.Params) ([]LocationSummary, int, error) {
-	var where postgres.WhereBuilder
+	var where pglist.Where
 	where.Add("enabled")
 	if params.Q != "" {
 		where.Addf("name ILIKE '%%' || %s || '%%'", params.Q)
 	}
 	whereSQL, args := where.Build()
-	return postgres.ListWithCount[LocationSummary](ctx, s.pool, postgres.ListQuery{
+	return pglist.Collect[LocationSummary](ctx, s.pool, pglist.Query{
 		SelectSQL: "SELECT id,name FROM locations", WhereSQL: whereSQL, Args: args,
-		OrderKeys:    map[string]postgres.OrderExpr{"name": {SQL: "lower(name)"}},
-		DefaultOrder: []postgres.OrderExpr{{SQL: "lower(name)"}, {SQL: "id"}}, Params: params,
+		OrderKeys:    map[string]pglist.Order{"name": {SQL: "lower(name)"}},
+		DefaultOrder: []pglist.Order{{SQL: "lower(name)"}, {SQL: "id"}}, Params: params,
 	})
 }
 
@@ -563,8 +564,8 @@ func (s *Store) PersonEligible(ctx context.Context, locationID, userID int64) (b
 	return ok, err
 }
 
-func eligiblePeopleWhere(locationID int64) postgres.WhereBuilder {
-	var where postgres.WhereBuilder
+func eligiblePeopleWhere(locationID int64) pglist.Where {
+	var where pglist.Where
 	where.Add("u.deleted_at IS NULL")
 	location := where.Arg(locationID)
 	where.Add(fmt.Sprintf(`(NOT EXISTS (SELECT 1 FROM location_directory_groups WHERE location_id=%[1]s)
@@ -578,11 +579,11 @@ func (s *Store) ListEligiblePeople(ctx context.Context, locationID int64, params
 		where.Addf("(u.name ILIKE '%%' || %s || '%%' OR u.email ILIKE '%%' || %s || '%%' OR u.department ILIKE '%%' || %s || '%%')", params.Q, params.Q, params.Q)
 	}
 	whereSQL, args := where.Build()
-	return postgres.ListWithCount[PersonSummary](ctx, s.pool, postgres.ListQuery{
+	return pglist.Collect[PersonSummary](ctx, s.pool, pglist.Query{
 		SelectSQL: "SELECT u.id,u.name,u.email,COALESCE(u.department,'') AS department FROM users u",
 		WhereSQL:  whereSQL, Args: args,
-		OrderKeys:    map[string]postgres.OrderExpr{"name": {SQL: "lower(u.name)"}},
-		DefaultOrder: []postgres.OrderExpr{{SQL: "lower(u.name)"}, {SQL: "u.id"}}, Params: params,
+		OrderKeys:    map[string]pglist.Order{"name": {SQL: "lower(u.name)"}},
+		DefaultOrder: []pglist.Order{{SQL: "lower(u.name)"}, {SQL: "u.id"}}, Params: params,
 	})
 }
 
@@ -618,9 +619,6 @@ func replacedObjectIDs(oldID, newID *int64) []int64 {
 	}
 	return []int64{*oldID}
 }
-
-// Kept local to avoid exporting pagination mechanics from this domain package.
-func listingNormalize(params listing.Params) listing.Params { return listing.Normalize(params) }
 
 func (s *Store) StationActor(ctx context.Context, id int64) (Actor, error) {
 	actor := Actor{Kind: "station", StationID: &id}

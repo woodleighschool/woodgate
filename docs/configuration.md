@@ -21,14 +21,11 @@ Staff roles grant view or edit access to resources. Users can receive roles dire
 
 | Variable                      | Default or purpose                                  |
 | ----------------------------- | --------------------------------------------------- |
-| `WOODGATE_OIDC_ISSUER_URL`    | HTTPS issuer URL                                    |
 | `WOODGATE_OIDC_CLIENT_ID`     | Client identifier                                   |
 | `WOODGATE_OIDC_CLIENT_SECRET` | Client secret                                       |
 | `WOODGATE_OIDC_REDIRECT_URL`  | `WOODGATE_URL` followed by `/api/auth/sso/callback` |
-| `WOODGATE_OIDC_SCOPES`        | `openid,email,profile`                              |
-| `WOODGATE_OIDC_EMAIL_CLAIM`   | `email`                                             |
 
-Single sign-on is enabled when the issuer, client ID, and client secret are all configured. The email claim must match the directory user's email. Entra synchronization uses the provider's mail address, falling back to its user principal name.
+For Entra sign-in set `WOODGATE_ENTRA_TENANT_ID` to the tenant GUID and supply the OIDC client ID and secret. The server derives the Microsoft issuer and requests `openid profile`. It matches the verified tenant and object ID to an enabled, synced user. The directory email is a contact address and can change independently of sign-in.
 
 ## Directory sync
 
@@ -40,7 +37,7 @@ Single sign-on is enabled when the issuer, client ID, and client secret are all 
 | `WOODGATE_ENTRA_TRANSITIVE_GROUPS` | `false`                     |
 | `WOODGATE_ENTRA_SYNC_INTERVAL`     | `1h`                        |
 
-With all three credentials configured, the server syncs Microsoft Entra groups and member accounts only. Disabled members cannot sign in or use personal API keys. A successful full sync soft-deletes absent members.
+With the tenant GUID and both directory credentials configured, the server syncs Microsoft Entra groups and member accounts only. Disabled members cannot sign in or use personal API keys. A successful full sync soft-deletes absent members. The first successful sync binds the database to this tenant. If the database already has active directory users or groups, the first sync must match at least 1 existing Graph object ID. Sign-in requires this binding. Subsequent syncs reject any other tenant.
 
 ## Storage
 

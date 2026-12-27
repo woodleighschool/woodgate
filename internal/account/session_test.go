@@ -15,9 +15,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
-	"github.com/woodleighschool/goodies/auth/authn"
-	authhttp "github.com/woodleighschool/goodies/auth/http"
-	authhuma "github.com/woodleighschool/goodies/auth/huma"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	authhttp "github.com/woodleighschool/goodies/auth/v3/http"
+	authhuma "github.com/woodleighschool/goodies/auth/v3/huma"
 
 	"github.com/woodleighschool/woodgate/internal/api"
 )
@@ -29,25 +29,19 @@ func authTestRouter(
 	router := chi.NewRouter()
 	config := testHumaConfig()
 	passwordLoginRouter := router.With(
-		deps.Authn.LimitPasswordLogin,
+		authn.LimitPasswordLogin,
 		sessions.LoadAndSave,
 	)
 	ordinaryRouter := router.With(sessions.LoadAndSave)
 	passwordLoginAPI := humachi.New(passwordLoginRouter, config)
 	ordinaryAPI := humachi.New(ordinaryRouter, config)
-	requestAuth := deps.Authn
-	sessionAPI := huma.NewGroup(ordinaryAPI)
-	sessionAPI.UseMiddleware(authhuma.OptionalAuth(ordinaryAPI, requestAuth, deps.Logger))
-	protectedAPI := huma.NewGroup(ordinaryAPI)
-	protectedAPI.UseMiddleware(authhuma.RequireAuth(ordinaryAPI, requestAuth, deps.Logger))
 	RegisterAPI(api.AppRoutes{
 		PasswordLogin: passwordLoginAPI,
-		Session:       sessionAPI,
-		Logout:        ordinaryAPI,
-		Protected:     protectedAPI,
+		Session:       ordinaryAPI,
+		Protected:     authhuma.ProtectedAPI(ordinaryAPI, deps.Authn, deps.Logger),
 		Router:        ordinaryRouter,
 	}, deps)
-	ordinaryRouter.With(authhttp.RequireAuth(requestAuth, deps.Logger)).Get("/content", func(w http.ResponseWriter, r *http.Request) {
+	ordinaryRouter.With(authhttp.RequireAuth(deps.Authn, deps.Logger)).Get("/content", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := authn.RequirePrincipal(r.Context()); err != nil {
 			http.Error(w, "principal missing", http.StatusInternalServerError)
 			return

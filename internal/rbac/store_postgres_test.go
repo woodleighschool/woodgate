@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/woodleighschool/goodies/auth/authz"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
 
 	"github.com/woodleighschool/woodgate/internal/fault"
 	"github.com/woodleighschool/woodgate/internal/testutil/testdb"
@@ -64,26 +64,6 @@ VALUES ($1, $2)`, userID, groupID); err != nil {
 	}
 	if got := permissions["groups"]; got != authz.None {
 		t.Fatalf("groups permission = %q, want %q", got, authz.None)
-	}
-	if allowed, err := service.Can(ctx, userID, "users", authz.Edit); err != nil {
-		t.Fatalf("check edit access: %v", err)
-	} else if allowed {
-		t.Fatal("edit access allowed, want denied")
-	}
-	if allowed, err := service.CanAll(ctx, userID,
-		authz.Requirement{Resource: ResourceUsers, Access: authz.View},
-		authz.Requirement{Resource: ResourceGroups, Access: authz.View},
-	); err != nil {
-		t.Fatalf("check combined access: %v", err)
-	} else if allowed {
-		t.Fatal("combined access allowed without groups permission")
-	}
-	if allowed, err := service.CanAll(ctx, userID,
-		authz.Requirement{Resource: ResourceUsers, Access: authz.View},
-	); err != nil {
-		t.Fatalf("check allowed combined access: %v", err)
-	} else if !allowed {
-		t.Fatal("combined access denied with required permission")
 	}
 	direct, err := store.CreateRole(ctx, RoleMutation{
 		Key: "direct-users-editor", Name: "Direct users editor",

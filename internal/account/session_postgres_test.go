@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/woodleighschool/goodies/auth/authn"
-	"github.com/woodleighschool/goodies/auth/authz"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
 
 	"github.com/woodleighschool/woodgate/internal/directory"
 	"github.com/woodleighschool/woodgate/internal/rbac"
@@ -35,12 +35,12 @@ func TestAccountCredentialsAndAdmission(t *testing.T) { //nolint:funlen // Keep 
 	}
 	sessions := testSessionManager()
 	authorization := testAuthorizer(t, database)
-	authentication, err := authn.New(ctx, directory.NewAuthnStore(store), sessions, authn.Config{Admit: authorization.HasAccess, Logger: discardLogger()})
+	authentication, err := authn.New(ctx, directory.NewAuthnStore(store), sessions, authn.Config{LoadPermissions: authorization.EffectivePermissions, Logger: discardLogger()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	router := authTestRouter(Dependencies{
-		Users: users, Authn: authentication, Authz: authorization, Logger: discardLogger(),
+		Users: users, Authn: authentication, Logger: discardLogger(),
 	}, sessions)
 	login := authTestLogin(router, user.Email, "configured-password")
 	if login.Code != http.StatusOK {

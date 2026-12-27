@@ -3,7 +3,8 @@ package directory
 import (
 	"context"
 	"errors"
-	"github.com/woodleighschool/goodies/auth/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	"github.com/woodleighschool/goodies/auth/v3/oidc"
 	"github.com/woodleighschool/woodgate/internal/fault"
 	"github.com/woodleighschool/woodgate/internal/postgres"
 )
@@ -38,12 +39,33 @@ func (s *AuthnStore) GetPasswordIdentityByEmail(ctx context.Context, email strin
 	return &identity, nil
 }
 
-func (s *AuthnStore) GetSSOPrincipalByEmail(ctx context.Context, email string) (*authn.Principal, error) {
-	principal, err := postgres.GetOne[authn.Principal](ctx, s.store.pool, `SELECT id,email,name FROM users WHERE email=$1 AND source<>'local' AND enabled AND deleted_at IS NULL`, email)
-	if err != nil {
-		return nil, authnStoreError(err)
+var errEntraDirectoryUnavailable = errors.New("no directory snapshot for the configured Entra tenant")
+
+func (s *AuthnStore) GetSSOPrincipal(ctx context.Context, identity oidc.Identity) (*authn.Principal, error) {
+	if identity.Entra == nil {
+		return nil, authn.ErrPrincipalNotFound
 	}
-	return &principal, nil
+
+	// A missing tenant is an operational error. A tenant with no matching
+	// member is an ordinary sign-in denial.
+	row, err := postgres.GetOne[struct {
+		ID          *int64
+		Email, Name *string
+	}](ctx, s.store.pool, `
+SELECT u.id, u.email, u.name
+FROM entra_directory d
+LEFT JOIN users u ON u.source = 'entra' AND u.external_id = $1 AND u.enabled AND u.deleted_at IS NULL
+WHERE d.tenant_id = $2`, identity.Entra.ObjectID.String(), identity.Entra.TenantID.String())
+	if errors.Is(err, fault.ErrNotFound) {
+		return nil, errEntraDirectoryUnavailable
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.ID == nil {
+		return nil, authn.ErrPrincipalNotFound
+	}
+	return &authn.Principal{ID: *row.ID, Email: *row.Email, Name: *row.Name}, nil
 }
 
 func (s *AuthnStore) SetAPIKey(ctx context.Context, id int64, key string) error {

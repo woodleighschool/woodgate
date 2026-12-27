@@ -6,14 +6,17 @@ import (
 	"errors"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/woodleighschool/goodies/auth/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	"github.com/woodleighschool/goodies/auth/v3/oidc"
+	graph "github.com/woodleighschool/goodies/entra"
 
 	"github.com/woodleighschool/woodgate/internal/fault"
 	"github.com/woodleighschool/woodgate/internal/testutil/testdb"
 )
 
-func TestProviderSnapshotKeepsLocalAndEntraUsersSeparate(t *testing.T) {
+func TestEntraSnapshotKeepsLocalAndEntraUsersSeparate(t *testing.T) {
 	database, ctx := testdb.Open(t)
 	store := NewStore(database)
 	service := NewUserService(store)
@@ -32,9 +35,10 @@ func TestProviderSnapshotKeepsLocalAndEntraUsersSeparate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create local user: %v", err)
 	}
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, ProviderSnapshot{
-		Users: []ProviderUser{{
-			ExternalID:        "provider-identity",
+	if err := store.ApplyEntraSnapshot(ctx, graph.Snapshot{
+		TenantID: testTenantID,
+		Users: []graph.User{{
+			ExternalID:        testMemberID,
 			Mail:              local.Email,
 			UserPrincipalName: "provider-upn@example.invalid",
 			DisplayName:       "Provider Identity",
@@ -47,13 +51,13 @@ func TestProviderSnapshotKeepsLocalAndEntraUsersSeparate(t *testing.T) {
 	var providerID int64
 	if err := database.QueryRow(ctx, `
 SELECT id FROM users
-WHERE source = 'entra' AND external_id = 'provider-identity'`).Scan(&providerID); err != nil {
+WHERE source = 'entra' AND external_id = $1`, testMemberID).Scan(&providerID); err != nil {
 		t.Fatalf("load provider user: %v", err)
 	}
 	if providerID == local.ID {
 		t.Fatalf("provider user reused local user ID %d", local.ID)
 	}
-	if principal, err := authnStore.GetSSOPrincipalByEmail(ctx, local.Email); err != nil || principal.ID != providerID {
+	if principal, err := authnStore.GetSSOPrincipal(ctx, entraIdentity(testMemberID, local.Email)); err != nil || principal.ID != providerID {
 		t.Fatalf("SSO lookup before application grant = %+v, %v", principal, err)
 	}
 
@@ -64,7 +68,7 @@ WHERE source = 'entra' AND external_id = 'provider-identity'`).Scan(&providerID)
 	if granted.ID != providerID {
 		t.Fatalf("granted user ID = %d, want provider user %d", granted.ID, providerID)
 	}
-	if sso, err := authnStore.GetSSOPrincipalByEmail(ctx, local.Email); err != nil || sso.ID != providerID {
+	if sso, err := authnStore.GetSSOPrincipal(ctx, entraIdentity(testMemberID, local.Email)); err != nil || sso.ID != providerID {
 		t.Fatalf("SSO user after provider grant = %+v, %v", sso, err)
 	}
 	if login, err := authnStore.GetPasswordIdentityByEmail(ctx, local.Email); err != nil || login.ID != local.ID {
@@ -72,30 +76,88 @@ WHERE source = 'entra' AND external_id = 'provider-identity'`).Scan(&providerID)
 	}
 }
 
-func TestSSOLookupDoesNotUseUPNAsAlternateAccountIdentifier(t *testing.T) {
+func TestFirstEntraSyncProtectsExistingAccounts(t *testing.T) {
 	database, ctx := testdb.Open(t)
 	store := NewStore(database)
-	authnStore := NewAuthnStore(store)
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, ProviderSnapshot{
-		Users: []ProviderUser{{
-			ExternalID:        "provider-user",
-			Mail:              "canonical@example.invalid",
-			UserPrincipalName: "alternate@example.invalid",
-			DisplayName:       "Provider User",
-			Enabled:           true,
-		}},
-	}); err != nil {
-		t.Fatalf("apply provider snapshot: %v", err)
+	auth := NewAuthnStore(store)
+	var existingID int64
+	if err := database.QueryRow(ctx, `INSERT INTO users (source,external_id,email,name)
+VALUES ('entra',$1,'old@example.invalid','Member') RETURNING id`, testMemberID).Scan(&existingID); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := authnStore.GetSSOPrincipalByEmail(ctx, "alternate@example.invalid"); !errors.Is(err, authn.ErrPrincipalNotFound) {
-		t.Fatalf("SSO lookup by UPN error = %v, want %v", err, authn.ErrPrincipalNotFound)
+
+	identity := entraIdentity(testMemberID, "old@example.invalid")
+	if _, err := auth.GetSSOPrincipal(ctx, identity); !errors.Is(err, errEntraDirectoryUnavailable) {
+		t.Fatalf("sign-in before first sync = %v", err)
 	}
-	user, err := authnStore.GetSSOPrincipalByEmail(ctx, "canonical@example.invalid")
-	if err != nil {
-		t.Fatalf("SSO lookup by canonical email: %v", err)
+	snapshot := graph.Snapshot{TenantID: uuid.New(), Users: []graph.User{{
+		ExternalID: otherMemberID, Mail: identity.Email, DisplayName: "Member", UserPrincipalName: "member@example.invalid", Enabled: true,
+	}}}
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err == nil {
+		t.Fatal("bound existing directory to unrelated objects on email alone")
 	}
-	if user.Email != "canonical@example.invalid" {
-		t.Fatalf("SSO user email = %q, want canonical email", user.Email)
+	snapshot.TenantID = testTenantID
+	snapshot.Users[0].ExternalID = testMemberID
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	got, err := auth.GetSSOPrincipal(ctx, identity)
+	if err != nil || got.ID != existingID {
+		t.Fatalf("first successful sync returned %+v, %v, want existing account %d", got, err, existingID)
+	}
+}
+
+func TestSSORequiresTheSyncedTenantAndObject(t *testing.T) {
+	database, ctx := testdb.Open(t)
+	store := NewStore(database)
+	auth := NewAuthnStore(store)
+	const mail = "shared@example.invalid"
+	snapshot := graph.Snapshot{TenantID: testTenantID, Users: []graph.User{
+		{ExternalID: testMemberID, Mail: mail, UserPrincipalName: "member@example.invalid", DisplayName: "Member", Enabled: true},
+	}}
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	identity := entraIdentity(testMemberID, "")
+	before, err := auth.GetSSOPrincipal(ctx, identity)
+	if err != nil || before.Email != mail {
+		t.Fatalf("lookup without email = %+v, %v", before, err)
+	}
+	foreign := entraIdentity(testMemberID, mail)
+	foreign.Entra.TenantID = uuid.New()
+	for _, unbound := range []oidc.Identity{
+		{Issuer: "https://other.example.invalid", Subject: testMemberID, Email: mail},
+		entraIdentity(otherMemberID, mail),
+	} {
+		if _, err := auth.GetSSOPrincipal(ctx, unbound); !errors.Is(err, authn.ErrPrincipalNotFound) {
+			t.Fatalf("unbound identity admitted with matching email: %v", err)
+		}
+	}
+	if _, err := auth.GetSSOPrincipal(ctx, foreign); !errors.Is(err, errEntraDirectoryUnavailable) {
+		t.Fatalf("sign-in with the wrong directory = %v", err)
+	}
+	if err := store.ApplyEntraSnapshot(ctx, graph.Snapshot{TenantID: foreign.Entra.TenantID}); err == nil {
+		t.Fatal("sync accepted a different tenant")
+	}
+	if _, err := auth.GetSSOPrincipal(ctx, identity); err != nil {
+		t.Fatalf("rejected sync changed the original tenant: %v", err)
+	}
+	snapshot.Users[0].Mail = "renamed@example.invalid"
+	snapshot.Users = append(snapshot.Users, graph.User{ExternalID: otherMemberID, Mail: mail, UserPrincipalName: "replacement@example.invalid", DisplayName: "Replacement", Enabled: true})
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	identity.Email = mail
+	current, err := auth.GetSSOPrincipal(ctx, identity)
+	if err != nil || current.ID != before.ID || current.Email != snapshot.Users[0].Mail {
+		t.Fatalf("lookup after email reassignment = %+v, %v", current, err)
+	}
+	snapshot.Users = snapshot.Users[1:]
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.GetSSOPrincipal(ctx, identity); !errors.Is(err, authn.ErrPrincipalNotFound) {
+		t.Fatalf("deleted object with reassigned email = %v", err)
 	}
 }
 
@@ -103,14 +165,15 @@ func TestSyncRestoresDeletedMember(t *testing.T) {
 	db, ctx := testdb.Open(t)
 	store := NewStore(db)
 	users := NewUserService(store)
-	snapshot := ProviderSnapshot{
-		Users: []ProviderUser{{
+	snapshot := graph.Snapshot{
+		TenantID: testTenantID,
+		Users: []graph.User{{
 			ExternalID: "member", UserPrincipalName: "member@example.invalid", Enabled: true,
 			GroupExternalIDs: []string{"team"},
 		}},
-		Groups: []ProviderGroup{{ExternalID: "team", DisplayName: "Team"}},
+		Groups: []graph.Group{{ExternalID: "team", DisplayName: "Team"}},
 	}
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, snapshot); err != nil {
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err != nil {
 		t.Fatal(err)
 	}
 	var userID, groupID int64
@@ -130,7 +193,7 @@ func TestSyncRestoresDeletedMember(t *testing.T) {
 	if memberships != 0 {
 		t.Fatalf("deleted user has %d memberships", memberships)
 	}
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, snapshot); err != nil {
+	if err := store.ApplyEntraSnapshot(ctx, snapshot); err != nil {
 		t.Fatal(err)
 	}
 	members, _, err := users.List(ctx, UserListParams{GroupID: groupID})
@@ -139,17 +202,18 @@ func TestSyncRestoresDeletedMember(t *testing.T) {
 	}
 }
 
-func TestApplyProviderSnapshotReconcilesUsersAndGroups(t *testing.T) {
+func TestApplyEntraSnapshotReconcilesUsersAndGroups(t *testing.T) {
 	database, ctx := testdb.Open(t)
 	store := NewStore(database)
 
-	first := ProviderSnapshot{
-		GeneratedAt: time.Now().UTC(),
-		Groups: []ProviderGroup{
+	first := graph.Snapshot{
+		TenantID: testTenantID,
+
+		Groups: []graph.Group{
 			{ExternalID: "g-eng", DisplayName: "Engineering"},
 			{ExternalID: "g-ops", DisplayName: "Operations"},
 		},
-		Users: []ProviderUser{
+		Users: []graph.User{
 			{
 				ExternalID:        "u-alice",
 				UserPrincipalName: "alice@example.invalid",
@@ -168,14 +232,15 @@ func TestApplyProviderSnapshotReconcilesUsersAndGroups(t *testing.T) {
 			},
 		},
 	}
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, first); err != nil {
+	if err := store.ApplyEntraSnapshot(ctx, first); err != nil {
 		t.Fatalf("apply first snapshot: %v", err)
 	}
 
-	second := ProviderSnapshot{
-		GeneratedAt: time.Now().UTC(),
-		Groups:      []ProviderGroup{{ExternalID: "g-ops", DisplayName: "Operations"}},
-		Users: []ProviderUser{{
+	second := graph.Snapshot{
+		TenantID: testTenantID,
+
+		Groups: []graph.Group{{ExternalID: "g-ops", DisplayName: "Operations"}},
+		Users: []graph.User{{
 			ExternalID:        "u-alice",
 			UserPrincipalName: "alice@example.invalid",
 			DisplayName:       "Alice Updated",
@@ -184,7 +249,7 @@ func TestApplyProviderSnapshotReconcilesUsersAndGroups(t *testing.T) {
 			GroupExternalIDs:  []string{"g-ops"},
 		}},
 	}
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, second); err != nil {
+	if err := store.ApplyEntraSnapshot(ctx, second); err != nil {
 		t.Fatalf("apply second snapshot: %v", err)
 	}
 
@@ -219,7 +284,7 @@ WHERE users.source = 'entra' AND users.external_id = 'u-bob'`).Scan(&bobMembersh
 	}
 }
 
-func TestApplyProviderSnapshotKeepsReplacedEntraObjectsDistinct(t *testing.T) {
+func TestApplyEntraSnapshotKeepsReplacedEntraObjectsDistinct(t *testing.T) {
 	database, ctx := testdb.Open(t)
 	store := NewStore(database)
 	service := NewUserService(store)
@@ -229,14 +294,14 @@ func TestApplyProviderSnapshotKeepsReplacedEntraObjectsDistinct(t *testing.T) {
 		t.Fatalf("get admin role: %v", err)
 	}
 
-	user := ProviderUser{
-		ExternalID:        "old-object-id",
+	user := graph.User{
+		ExternalID:        testMemberID,
 		UserPrincipalName: "recreated@example.invalid",
 		Mail:              "recreated@example.invalid",
 		DisplayName:       "Recreated User",
 		Enabled:           true,
 	}
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, ProviderSnapshot{Users: []ProviderUser{user}}); err != nil {
+	if err := store.ApplyEntraSnapshot(ctx, graph.Snapshot{TenantID: testTenantID, Users: []graph.User{user}}); err != nil {
 		t.Fatalf("apply original user snapshot: %v", err)
 	}
 	old, err := service.SetRolesByEmail(ctx, user.Mail, []int64{adminID})
@@ -244,8 +309,8 @@ func TestApplyProviderSnapshotKeepsReplacedEntraObjectsDistinct(t *testing.T) {
 		t.Fatalf("grant original user role: %v", err)
 	}
 
-	user.ExternalID = "new-object-id"
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, ProviderSnapshot{Users: []ProviderUser{user}}); err != nil {
+	user.ExternalID = otherMemberID
+	if err := store.ApplyEntraSnapshot(ctx, graph.Snapshot{TenantID: testTenantID, Users: []graph.User{user}}); err != nil {
 		t.Fatalf("apply replacement user snapshot: %v", err)
 	}
 
@@ -259,7 +324,7 @@ func TestApplyProviderSnapshotKeepsReplacedEntraObjectsDistinct(t *testing.T) {
 	var newUserID int64
 	if err := database.QueryRow(ctx, `
 SELECT id FROM users
-WHERE source = 'entra' AND external_id = 'new-object-id'`).Scan(&newUserID); err != nil {
+WHERE source = 'entra' AND external_id = $1`, otherMemberID).Scan(&newUserID); err != nil {
 		t.Fatalf("load replacement user: %v", err)
 	}
 	if newUserID == old.ID {
@@ -272,12 +337,12 @@ WHERE source = 'entra' AND external_id = 'new-object-id'`).Scan(&newUserID); err
 	if len(replacement.EffectiveRoles) != 0 {
 		t.Fatalf("replacement effective roles = %+v, want none", replacement.EffectiveRoles)
 	}
-	if principal, err := authnStore.GetSSOPrincipalByEmail(ctx, user.Mail); err != nil || principal.ID != newUserID {
+	if principal, err := authnStore.GetSSOPrincipal(ctx, entraIdentity(otherMemberID, user.Mail)); err != nil || principal.ID != newUserID {
 		t.Fatalf("replacement authentication principal = %+v, error = %v", principal, err)
 	}
 }
 
-func TestProviderSnapshotPreservesMigratedAppIdentities(t *testing.T) {
+func TestEntraSnapshotPreservesMigratedAppIdentities(t *testing.T) {
 	database, ctx := testdb.Open(t)
 	store := NewStore(database)
 	const userAppID = "10000000-0000-4000-8000-000000000001"
@@ -301,14 +366,16 @@ SELECT $1, id FROM authz_roles WHERE key = 'admin'`, userID); err != nil {
 		t.Fatalf("seed retained role: %v", err)
 	}
 	// Formerly local directory rows retain provider provenance after migration.
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, ProviderSnapshot{
-		Groups: []ProviderGroup{{ExternalID: groupAppID, DisplayName: "Before"}},
+	if err := store.ApplyEntraSnapshot(ctx, graph.Snapshot{
+		TenantID: testTenantID,
+		Groups:   []graph.Group{{ExternalID: groupAppID, DisplayName: "Before"}},
 	}); err != nil {
 		t.Fatalf("apply snapshot while provider user is absent: %v", err)
 	}
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, ProviderSnapshot{
-		Groups: []ProviderGroup{{ExternalID: groupAppID, DisplayName: "Updated Group"}},
-		Users: []ProviderUser{{
+	if err := store.ApplyEntraSnapshot(ctx, graph.Snapshot{
+		TenantID: testTenantID,
+		Groups:   []graph.Group{{ExternalID: groupAppID, DisplayName: "Updated Group"}},
+		Users: []graph.User{{
 			ExternalID: userAppID, UserPrincipalName: "after@example.invalid", DisplayName: "Updated User",
 			Enabled: true, GroupExternalIDs: []string{groupAppID},
 		}},
@@ -347,7 +414,7 @@ func TestSetRolesByEmailDistinguishesCaseDistinctIdentities(t *testing.T) {
 	if err := database.QueryRow(ctx, `SELECT id FROM authz_roles WHERE key = 'admin'`).Scan(&adminID); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ApplyProviderSnapshot(ctx, SourceEntra, ProviderSnapshot{Users: []ProviderUser{
+	if err := store.ApplyEntraSnapshot(ctx, graph.Snapshot{TenantID: testTenantID, Users: []graph.User{
 		{ExternalID: "upper", UserPrincipalName: "User@example.invalid", DisplayName: "Upper", Enabled: true},
 		{ExternalID: "lower", UserPrincipalName: "user@example.invalid", DisplayName: "Lower", Enabled: true},
 	}}); err != nil {

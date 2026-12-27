@@ -3,7 +3,7 @@ package directory
 import (
 	"time"
 
-	"github.com/woodleighschool/woodgate/internal/listing"
+	"github.com/woodleighschool/goodies/listing"
 )
 
 // Group is one directory group.

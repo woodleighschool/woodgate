@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/woodleighschool/woodgate/internal/listing"
+	"github.com/woodleighschool/goodies/listing"
 	"github.com/woodleighschool/woodgate/internal/testutil/testdb"
 )
 

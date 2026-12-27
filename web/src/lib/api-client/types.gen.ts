@@ -577,6 +577,10 @@ export type ListAuthorizationResourcesErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListAuthorizationResourcesError = ListAuthorizationResourcesErrors[keyof ListAuthorizationResourcesErrors];
@@ -606,6 +610,10 @@ export type ListRolesErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListRolesError = ListRolesErrors[keyof ListRolesErrors];
@@ -832,6 +840,10 @@ export type ListCheckinsErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListCheckinsError = ListCheckinsErrors[keyof ListCheckinsErrors];
@@ -861,6 +873,10 @@ export type CreateCheckinErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type CreateCheckinError = CreateCheckinErrors[keyof CreateCheckinErrors];
@@ -895,6 +911,10 @@ export type ListCheckinAvailableLocationsErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListCheckinAvailableLocationsError = ListCheckinAvailableLocationsErrors[keyof ListCheckinAvailableLocationsErrors];
@@ -924,6 +944,10 @@ export type ListCheckinDepartmentsErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListCheckinDepartmentsError = ListCheckinDepartmentsErrors[keyof ListCheckinDepartmentsErrors];
@@ -953,6 +977,10 @@ export type ListCheckinLocationsErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListCheckinLocationsError = ListCheckinLocationsErrors[keyof ListCheckinLocationsErrors];
@@ -988,6 +1016,10 @@ export type ListCheckinPeopleErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListCheckinPeopleError = ListCheckinPeopleErrors[keyof ListCheckinPeopleErrors];
@@ -1019,6 +1051,10 @@ export type GetCheckinUserErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type GetCheckinUserError = GetCheckinUserErrors[keyof GetCheckinUserErrors];
@@ -1050,6 +1086,10 @@ export type GetCheckinErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type GetCheckinError = GetCheckinErrors[keyof GetCheckinErrors];
@@ -1081,6 +1121,10 @@ export type UpdateCheckinErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type UpdateCheckinError = UpdateCheckinErrors[keyof UpdateCheckinErrors];
@@ -1110,6 +1154,10 @@ export type GetDirectorySyncErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type GetDirectorySyncError = GetDirectorySyncErrors[keyof GetDirectorySyncErrors];
@@ -1182,6 +1230,10 @@ export type ListGroupsErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListGroupsError = ListGroupsErrors[keyof ListGroupsErrors];
@@ -1311,6 +1363,10 @@ export type ListLocationsErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListLocationsError = ListLocationsErrors[keyof ListLocationsErrors];
@@ -1340,6 +1396,10 @@ export type CreateLocationErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type CreateLocationError = CreateLocationErrors[keyof CreateLocationErrors];
@@ -1374,6 +1434,10 @@ export type ListLocationBackgroundsErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListLocationBackgroundsError = ListLocationBackgroundsErrors[keyof ListLocationBackgroundsErrors];
@@ -1403,6 +1467,10 @@ export type CreateLocationBackgroundUploadErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type CreateLocationBackgroundUploadError = CreateLocationBackgroundUploadErrors[keyof CreateLocationBackgroundUploadErrors];
@@ -1437,6 +1505,10 @@ export type ListLocationGroupsErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListLocationGroupsError = ListLocationGroupsErrors[keyof ListLocationGroupsErrors];
@@ -1471,6 +1543,10 @@ export type ListLocationLogosErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListLocationLogosError = ListLocationLogosErrors[keyof ListLocationLogosErrors];
@@ -1500,6 +1576,10 @@ export type CreateLocationLogoUploadErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type CreateLocationLogoUploadError = CreateLocationLogoUploadErrors[keyof CreateLocationLogoUploadErrors];
@@ -1531,6 +1611,10 @@ export type DeleteLocationErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type DeleteLocationError = DeleteLocationErrors[keyof DeleteLocationErrors];
@@ -1562,6 +1646,10 @@ export type GetLocationErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type GetLocationError = GetLocationErrors[keyof GetLocationErrors];
@@ -1593,6 +1681,10 @@ export type UpdateLocationErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type UpdateLocationError = UpdateLocationErrors[keyof UpdateLocationErrors];
@@ -1624,6 +1716,10 @@ export type SetLocationBackgroundErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type SetLocationBackgroundError = SetLocationBackgroundErrors[keyof SetLocationBackgroundErrors];
@@ -1655,6 +1751,10 @@ export type SetLocationLogoErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type SetLocationLogoError = SetLocationLogoErrors[keyof SetLocationLogoErrors];
@@ -1782,6 +1882,10 @@ export type ListStationsErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListStationsError = ListStationsErrors[keyof ListStationsErrors];
@@ -1811,6 +1915,10 @@ export type CreateStationErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type CreateStationError = CreateStationErrors[keyof CreateStationErrors];
@@ -1845,6 +1953,10 @@ export type ListStationLocationsErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListStationLocationsError = ListStationLocationsErrors[keyof ListStationLocationsErrors];
@@ -1876,6 +1988,10 @@ export type DeleteStationErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type DeleteStationError = DeleteStationErrors[keyof DeleteStationErrors];
@@ -1907,6 +2023,10 @@ export type GetStationErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type GetStationError = GetStationErrors[keyof GetStationErrors];
@@ -1938,6 +2058,10 @@ export type UpdateStationErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type UpdateStationError = UpdateStationErrors[keyof UpdateStationErrors];
@@ -1969,6 +2093,10 @@ export type RotateStationKeyErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type RotateStationKeyError = RotateStationKeyErrors[keyof RotateStationKeyErrors];
@@ -2007,6 +2135,10 @@ export type ListUsersErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListUsersError = ListUsersErrors[keyof ListUsersErrors];
@@ -2081,6 +2213,10 @@ export type ListUserRolesErrors = {
      * Forbidden
      */
     403: ErrorModel;
+    /**
+     * Error
+     */
+    default: ErrorModel;
 };
 
 export type ListUserRolesError = ListUserRolesErrors[keyof ListUserRolesErrors];

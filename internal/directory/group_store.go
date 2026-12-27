@@ -3,7 +3,8 @@ package directory
 import (
 	"context"
 
-	"github.com/woodleighschool/woodgate/internal/listing"
+	"github.com/woodleighschool/goodies/listing"
+	"github.com/woodleighschool/goodies/listing/pglist"
 	"github.com/woodleighschool/woodgate/internal/postgres"
 )
 
@@ -11,7 +12,7 @@ func (s *Store) ListGroups(ctx context.Context, params GroupListParams) ([]Group
 	params.ListParams = listing.Normalize(params.ListParams)
 	params.Values = listing.NormalizeValues(params.Values)
 	where, args := groupWhere(params)
-	groups, count, err := postgres.ListWithCount[Group](ctx, s.pool, groupListQuery(params, where, args))
+	groups, count, err := pglist.Collect[Group](ctx, s.pool, groupListQuery(params, where, args))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -79,7 +80,7 @@ func groupSelectSQL() string {
 }
 
 func groupWhere(params GroupListParams) (string, []any) {
-	var where postgres.WhereBuilder
+	var where pglist.Where
 	if params.ListParams.Q != "" {
 		search := where.Arg("%" + params.ListParams.Q + "%")
 		where.Add(`(
@@ -95,19 +96,19 @@ func groupWhere(params GroupListParams) (string, []any) {
 	return where.Build()
 }
 
-func groupListQuery(params GroupListParams, where string, args []any) postgres.ListQuery {
-	return postgres.ListQuery{
+func groupListQuery(params GroupListParams, where string, args []any) pglist.Query {
+	return pglist.Query{
 		SelectSQL:  groupSelectSQL(),
 		WhereSQL:   where,
 		GroupBySQL: "GROUP BY g.id",
 		Args:       args,
-		OrderKeys: map[string]postgres.OrderExpr{
+		OrderKeys: map[string]pglist.Order{
 			"display_name":  {SQL: "lower(g.display_name)"},
-			"mail_nickname": {SQL: "lower(g.mail_nickname)", NullOrder: postgres.NullsLast},
+			"mail_nickname": {SQL: "lower(g.mail_nickname)", NullsLast: true},
 			"member_count":  {SQL: "member_count"},
 			"source":        {SQL: "g.source"},
 		},
-		DefaultOrder: []postgres.OrderExpr{{SQL: "lower(g.display_name)"}, {SQL: "g.id"}},
+		DefaultOrder: []pglist.Order{{SQL: "lower(g.display_name)"}, {SQL: "g.id"}},
 		Params:       params.ListParams,
 	}
 }

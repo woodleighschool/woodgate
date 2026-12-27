@@ -6,17 +6,17 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/woodleighschool/woodgate/internal/directory"
+	graph "github.com/woodleighschool/goodies/entra"
 )
 
 // Fetcher returns an Entra snapshot.
 type Fetcher interface {
-	Fetch(ctx context.Context) (directory.ProviderSnapshot, error)
+	Fetch(ctx context.Context) (graph.Snapshot, error)
 }
 
 // SnapshotApplier applies fetched Entra snapshots to local directory state.
 type SnapshotApplier interface {
-	ApplyProviderSnapshot(ctx context.Context, source directory.Source, snapshot directory.ProviderSnapshot) error
+	ApplyEntraSnapshot(ctx context.Context, snapshot graph.Snapshot) error
 }
 
 // Service fetches and applies full Entra snapshots.
@@ -56,7 +56,7 @@ func (s *Service) Sync(ctx context.Context) (SyncResult, error) {
 	if err != nil {
 		return SyncResult{}, err
 	}
-	if err := s.applier.ApplyProviderSnapshot(ctx, directory.SourceEntra, snapshot); err != nil {
+	if err := s.applier.ApplyEntraSnapshot(ctx, snapshot); err != nil {
 		return SyncResult{}, err
 	}
 	result := SyncResult{

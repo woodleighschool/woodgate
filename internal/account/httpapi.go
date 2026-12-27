@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/woodleighschool/goodies/auth/authn"
-	"github.com/woodleighschool/goodies/auth/authz"
-	authhuma "github.com/woodleighschool/goodies/auth/huma"
+	"github.com/woodleighschool/goodies/auth/v3/authn"
+	"github.com/woodleighschool/goodies/auth/v3/authz"
+	authhuma "github.com/woodleighschool/goodies/auth/v3/huma"
 
 	"github.com/woodleighschool/woodgate/internal/api"
 	"github.com/woodleighschool/woodgate/internal/directory"
@@ -24,7 +24,6 @@ import (
 type Dependencies struct {
 	Users  *directory.UserService
 	Authn  *authn.Service
-	Authz  *authz.Service
 	Logger *slog.Logger
 }
 
@@ -55,7 +54,7 @@ type updateInput struct {
 
 // RegisterAPI mounts account, session and OIDC endpoints.
 func RegisterAPI(routes api.AppRoutes, deps Dependencies) {
-	authhuma.RegisterSessions(routes.Session, routes.PasswordLogin, routes.Logout, deps.Authn, deps.Logger, api.TagSession)
+	authhuma.RegisterSessions(routes.Session, routes.PasswordLogin, deps.Authn, deps.Logger, api.TagSession)
 	registerAccount(routes.Protected, deps)
 	routes.Router.Get("/api/auth/sso/start", deps.Authn.SSOStart)
 	routes.Router.Get("/api/auth/sso/callback", deps.Authn.SSOCallback)
@@ -63,7 +62,7 @@ func RegisterAPI(routes api.AppRoutes, deps Dependencies) {
 
 // RegisterOpenAPI documents account and session endpoints without runtime services.
 func RegisterOpenAPI(routes api.AppRoutes) {
-	authhuma.RegisterSessions(routes.Session, routes.PasswordLogin, routes.Logout, nil, nil, api.TagSession)
+	authhuma.RegisterSessions(routes.Session, routes.PasswordLogin, nil, nil, api.TagSession)
 	registerAccount(routes.Protected, Dependencies{})
 }
 
@@ -80,11 +79,11 @@ func registerAccount(humaAPI huma.API, deps Dependencies) {
 		if err != nil {
 			return nil, huma.Error401Unauthorized("not authenticated")
 		}
-		account, err := loadAccount(ctx, deps, principal.ID)
+		account, err := loadAccount(ctx, deps.Users, principal)
 		if err != nil {
 			return nil, api.HandlerError(ctx, deps.Logger, "get-account", err, "user_id", principal.ID)
 		}
-		return &output{Body: *account}, nil
+		return account, nil
 	})
 
 	huma.Register(humaAPI, huma.Operation{
@@ -103,11 +102,7 @@ func registerAccount(humaAPI huma.API, deps Dependencies) {
 		if err != nil {
 			return nil, api.HandlerError(ctx, deps.Logger, "update-account", mutationError(err), "user_id", principal.ID)
 		}
-		account, err := accountView(ctx, deps.Authz, stored)
-		if err != nil {
-			return nil, api.HandlerError(ctx, deps.Logger, "update-account", err, "user_id", principal.ID)
-		}
-		return &output{Body: *account}, nil
+		return &output{Body: accountView(stored, principal.Permissions)}, nil
 	})
 
 	huma.Register(humaAPI, huma.Operation{
@@ -126,11 +121,11 @@ func registerAccount(humaAPI huma.API, deps Dependencies) {
 		if err := deps.Authn.RotateAPIKey(ctx, principal.ID); err != nil {
 			return nil, api.HandlerError(ctx, deps.Logger, "rotate-account-api-key", err, "user_id", principal.ID)
 		}
-		account, err := loadAccount(ctx, deps, principal.ID)
+		account, err := loadAccount(ctx, deps.Users, principal)
 		if err != nil {
 			return nil, api.HandlerError(ctx, deps.Logger, "rotate-account-api-key", err, "user_id", principal.ID)
 		}
-		return &output{Body: *account}, nil
+		return account, nil
 	})
 
 	huma.Register(humaAPI, huma.Operation{
@@ -148,33 +143,29 @@ func registerAccount(humaAPI huma.API, deps Dependencies) {
 		if err := deps.Authn.RevokeAPIKey(ctx, principal.ID); err != nil {
 			return nil, api.HandlerError(ctx, deps.Logger, "revoke-account-api-key", err, "user_id", principal.ID)
 		}
-		account, err := loadAccount(ctx, deps, principal.ID)
+		account, err := loadAccount(ctx, deps.Users, principal)
 		if err != nil {
 			return nil, api.HandlerError(ctx, deps.Logger, "revoke-account-api-key", err, "user_id", principal.ID)
 		}
-		return &output{Body: *account}, nil
+		return account, nil
 	})
 }
 
-func loadAccount(ctx context.Context, deps Dependencies, principalID int64) (*Account, error) {
-	stored, err := deps.Users.GetAccount(ctx, principalID)
+func loadAccount(ctx context.Context, users *directory.UserService, principal *authn.Principal) (*output, error) {
+	stored, err := users.GetAccount(ctx, principal.ID)
 	if err != nil {
 		return nil, fmt.Errorf("get account: %w", err)
 	}
-	return accountView(ctx, deps.Authz, stored)
+	return &output{Body: accountView(stored, principal.Permissions)}, nil
 }
 
-func accountView(ctx context.Context, permissions *authz.Service, stored *directory.Account) (*Account, error) {
-	effectivePermissions, err := permissions.EffectivePermissions(ctx, stored.User.ID)
-	if err != nil {
-		return nil, fmt.Errorf("get effective permissions: %w", err)
-	}
-	return &Account{
+func accountView(stored *directory.Account, permissions authz.Permissions) Account {
+	return Account{
 		User:                 stored.User,
 		APIKey:               stored.APIKey,
 		APIKeyCreatedAt:      stored.APIKeyCreatedAt,
-		EffectivePermissions: effectivePermissions,
-	}, nil
+		EffectivePermissions: permissions,
+	}
 }
 
 func mutationError(err error) error {
