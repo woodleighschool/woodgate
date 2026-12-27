@@ -38,6 +38,7 @@ export default {
 
   settings: {
     "better-tailwindcss": {
+      cwd: import.meta.dirname,
       detectComponentClasses: true,
       entryPoint: "src/index.css",
       tsconfig: "tsconfig.json",
