@@ -31,7 +31,10 @@ export function LoginPage() {
       }),
     },
     onSubmit: async ({ value }) => {
-      await login.mutateAsync({ email: value.email.trim(), password: value.password });
+      // The form renders the mutation error inline.
+      await login
+        .mutateAsync({ email: value.email.trim(), password: value.password })
+        .catch(() => undefined);
     },
   });
   return (
@@ -48,7 +51,7 @@ export function LoginPage() {
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              void form.handleSubmit();
+              if (!form.state.isSubmitting) void form.handleSubmit();
             }}
           >
             <FieldGroup className="gap-4">
