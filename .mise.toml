@@ -24,8 +24,12 @@ lockfile = true
 config_roots = ["app", "mock", "web"]
 lockfile = true
 
-[tasks.go-deps]
-run = "go mod download"
+[task_config]
+includes = [
+  ".mise/tasks",
+  "git::https://github.com/woodleighschool/.github.git//mise/go/module.toml",
+  "git::https://github.com/woodleighschool/.github.git//mise/backend.toml",
+]
 
 [tasks.deps]
 depends = ["go-deps", "//mock:deps", "//web:deps"]
@@ -62,23 +66,11 @@ test -z "$generated_status" || {
 [tasks.backend]
 run = "go build -o woodgate ./cmd/woodgate"
 
-[tasks.tidy]
-run = "go mod tidy"
-
-[tasks.tidy-check]
-run = "go mod tidy -diff"
-
-[tasks.vulncheck]
-run = "govulncheck ./..."
-
 [tasks.generate]
 run = [{ task = "openapi" }, { task = "//web:openapi-types" }]
 
 [tasks.openapi]
 run = "go run ./cmd/woodgate openapi --output web/openapi.yaml"
-
-[tasks.test]
-run = ["go vet ./...", "go test -race -count=1 ./..."]
 
 [tasks.test-postgres]
 shell = "sh -ec"
@@ -87,27 +79,11 @@ WOODGATE_TEST_DATABASE_URL="${WOODGATE_TEST_DATABASE_URL:-postgres://woodgate:wo
   go test -race -count=1 -tags=postgres ./...
 """
 
-[tasks.go-lint]
-run = "golangci-lint run"
-
-[tasks.go-lint-fix]
-run = "golangci-lint run --fix"
-
 [tasks.lint-fix]
 depends = ["go-lint-fix", "//mock:lint-fix", "//web:lint-fix"]
 
 [tasks.lint]
 depends = ["go-lint", "//app:lint", "//mock:lint", "//web:lint"]
-
-[tasks.go-format]
-run = "go fmt ./..."
-
-[tasks.go-fmt-check]
-shell = "sh -ec"
-run = '''
-unformatted=$(gofmt -l .) || exit 1
-test -z "$unformatted" || { printf '%s\n' "$unformatted"; exit 1; }
-'''
 
 [tasks.format]
 depends = ["go-format", "//app:format", "//mock:format", "//web:format"]
