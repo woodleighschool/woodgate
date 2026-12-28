@@ -40,7 +40,7 @@ jobs:
           install: false
           cache: false
 
-      - name: Resolve versions
+      - name: Resolve Versions
         id: versions
         run: |
           echo "go-version=$(mise config get tools.go)" >> "$GITHUB_OUTPUT"

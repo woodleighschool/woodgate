@@ -3,9 +3,14 @@ import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 
 const projectDirectory = import.meta.dirname;
+const env = loadEnv("development", path.resolve(projectDirectory, ".."), [
+  "WOODGATE_LISTEN",
+  "VITE_PORT",
+]);
+const listen = (env.WOODGATE_LISTEN || ":8080").replace(/^:/, "127.0.0.1:");
 
 export default defineConfig({
   build: {
@@ -30,12 +35,12 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: Number(env.VITE_PORT || 5173),
     strictPort: true,
     proxy: {
       "/api": {
         changeOrigin: true,
-        target: "http://localhost:8080",
+        target: `http://${listen}`,
       },
     },
   },

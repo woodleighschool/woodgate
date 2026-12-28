@@ -6,82 +6,51 @@
 [![Container](https://img.shields.io/badge/container-ghcr.io-2496ED?logo=github&logoColor=white)](https://github.com/orgs/woodleighschool/packages/container/package/woodgate)
 [![License](https://img.shields.io/github/license/woodleighschool/woodgate)](https://github.com/woodleighschool/woodgate/blob/main/LICENSE)
 
-Manages check-ins with a web administration interface and a native companion app for dedicated terminals.
-
-> [!WARNING]
-> This project may be unstable or have bugs, use with caution.
-> Also expect breaking changes between releases for now.
-
-## 🌱 What's inside
-
-- Check-in history, notes, photos, and exports
-- Locations, rosters, and terminal branding
-- Entra directory sync for people and groups
-- Staff sign-in and resource-based roles
-- Station pairing and live companion configuration
-- File or S3 storage for resource attachments
+Woodgate records check-ins and check-outs on a dedicated iPhone or iPad. Staff manage location rosters and export records from the web app, which supports SSO and IdP sync.
 
 ## 🚀 Usage
 
-Use the container `ghcr.io/woodleighschool/woodgate:rolling`.
-
-### Docker Compose
-
-Start from the example environment:
+The [Compose example](docker-compose.yml) runs `ghcr.io/woodleighschool/woodgate:rolling` and PostgreSQL for local testing and demos.
 
 ```bash
 cp .env.example .env
 openssl rand -hex 32
 ```
 
-Before starting, set these values in `.env`:
-
-| Variable                          | Value                                             |
-| --------------------------------- | ------------------------------------------------- |
-| `WOODGATE_URL`                    | HTTPS address used by browsers and companion apps |
-| `WOODGATE_STORAGE_CAPABILITY_KEY` | Output from `openssl rand -hex 32`                |
+Paste the key into `WOODGATE_STORAGE_CAPABILITY_KEY` in `.env`. For HTTP on [localhost:8080](http://localhost:8080), set `WOODGATE_SESSION_COOKIE_SECURE=false`.
 
 ```bash
 docker compose up -d
 docker compose exec woodgate /woodgate user create \
-  --email you@example.com \
-  --name "Your Name" \
-  --role admin
+  --email you@example.com --name "Your Name" --role admin
 ```
 
-The server listens on port 8080. Terminate HTTPS at the reverse proxy. For local HTTP development, set `WOODGATE_SESSION_COOKIE_SECURE=false`.
+Sign in and create a location.
 
-Create a station for a location, then scan its pairing QR code with the companion app. We distribute it as a private Custom App through Apple School Manager and our MDM.
+### Pairing a Station
 
-## ⚙️ Configuration
+For the [companion app](app/README.md), set `WOODGATE_URL` to an HTTPS address the device can reach. Terminate TLS at the reverse proxy and keep secure cookies enabled. Reapply the settings with `docker compose up -d` before creating a station and scanning its pairing QR code.
 
-The [configuration reference](docs/configuration.md) covers authentication, directory sync, storage, and HTTP settings. The [companion guide](app/README.md) covers pairing, the review mock, and app development.
+The companion ships separately as a private Custom App through Apple School Manager and MDM.
+
+See [configuration](docs/configuration.md) for staff roles, Entra sync, sign-in and storage.
 
 ## 🧑‍💻 Development
 
-Mise owns the toolchain and commands:
+Use the local HTTP settings above. If the Compose app is running, stop it with `docker compose stop woodgate` to free port `8080`.
 
 ```bash
 mise install
-mise run deps
+docker compose up -d --wait postgres
 mise run dev
-mise run test
-mise run lint
 ```
 
-Backend code lives under `cmd/woodgate` and `internal/`; the React app lives under `web/`; the native companion lives under `app/`; the review mock lives under `mock/`.
+The app at [localhost:5173](http://localhost:5173) shares the Compose database and stores uploads in `./data/`. For a new database, create an administrator.
 
-Run `mise run generate` after changing the API contract. PostgreSQL component tests use `mise run test-postgres` with `WOODGATE_TEST_DATABASE_URL` pointing at a local test server. Companion checks use `mise run //app:build` and `mise run //app:lint`.
+```bash
+WOODGATE_DATABASE_URL='postgres://woodgate:woodgate@127.0.0.1:5432/woodgate?sslmode=disable' \
+  mise exec -- go run ./cmd/woodgate user create \
+  --email you@example.com --name "Your Name" --role admin
+```
 
-## 📦 Releases
-
-The server and companion app have independent releases:
-
-- Server releases such as `v2.2.0` publish the server container through GitHub Actions.
-- App releases such as `app-v2.0.1` upload the companion to App Store Connect through GitHub Actions.
-
-See the [companion guide](app/README.md) for app release details.
-
-## 📄 License
-
-Licensed under the [Apache License 2.0](LICENSE).
+Run `mise run generate` after API changes. `mise run test-postgres` uses the local database server unless you set `WOODGATE_TEST_DATABASE_URL`.

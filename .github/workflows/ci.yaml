@@ -48,19 +48,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up mise
+      - name: Setup Mise
         uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: --locked go golangci-lint arbitre go:golang.org/x/vuln/cmd/govulncheck
 
-      - name: Resolve Go cache
+      - name: Go Cache Paths
         id: go-cache
         run: |
           echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
           echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
           echo "version=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Go modules and build
+      - name: Cache Go
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -75,22 +75,22 @@ jobs:
           path: ~/.cache/golangci-lint
           key: ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', '.golangci.yml', 'mise.lock') }}
 
-      - name: Check Go formatting
+      - name: Check Go Formatting
         run: mise run go-fmt-check
 
-      - name: Check Go module tidiness
+      - name: Check Go Modules
         run: mise run tidy-check
 
-      - name: Run Go lint
+      - name: Go Lint
         run: mise run go-lint
 
-      - name: Run Go and PostgreSQL tests
+      - name: Test with PostgreSQL
         run: mise run test-postgres
 
       - name: Run govulncheck
         run: mise run vulncheck
 
-      - name: Lint workflows
+      - name: Lint Workflows
         env:
           GH_TOKEN: ${{ github.token }}
         run: arbitre --online --shellcheck= --format github .github/workflows/*.yaml
@@ -105,19 +105,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up mise
+      - name: Setup Mise
         uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: --locked go node pnpm github:oxc-project/oxc
 
-      - name: Resolve Go cache
+      - name: Go Cache Paths
         id: go-cache
         run: |
           echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
           echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
           echo "version=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Go modules and build
+      - name: Cache Go
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -126,18 +126,18 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go-cache.outputs.version }}-${{ hashFiles('go.sum') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-
 
-      - name: Resolve pnpm store
+      - name: pnpm Store Path
         id: pnpm
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache pnpm store
+      - name: Cache pnpm Store
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.path }}
           key: ${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('web/pnpm-lock.yaml', 'mock/pnpm-lock.yaml') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-pnpm-
 
-      - name: Check frontend and generated contracts
+      - name: Check Frontend
         run: mise run frontend-check
 
   app:
@@ -150,21 +150,21 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up mise
+      - name: Setup Mise
         uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: --locked periphery swiftformat
 
-      - name: Show Xcode version
+      - name: Xcode Version
         run: xcodebuild -version
 
-      - name: Check app formatting
+      - name: Check App Formatting
         run: mise run //app:fmt-check
 
-      - name: Lint app
+      - name: Lint App
         run: mise run //app:lint
 
-      - name: Build app for iOS Simulator
+      - name: Build for Simulator
         run: mise run //app:build
 
   status:
@@ -178,7 +178,7 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Check results
+      - name: Check Results
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: jq -e 'all(.[]; .result == "success")' <<<"$RESULTS"

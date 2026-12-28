@@ -1,6 +1,6 @@
 # Configuration
 
-Environment variables use the `WOODGATE_` prefix. The example environment and Compose file provide a local PostgreSQL and file-storage configuration.
+The [Compose example](../docker-compose.yml) uses PostgreSQL and a local volume for uploads. For a demo on localhost, follow the [setup instructions](../README.md).
 
 ## Server
 
@@ -9,15 +9,15 @@ Environment variables use the `WOODGATE_` prefix. The example environment and Co
 | `WOODGATE_LISTEN`                | `:8080`                                                    |
 | `WOODGATE_URL`                   | Required public origin used by browsers and companion apps |
 | `WOODGATE_DATABASE_URL`          | Required connection URL for PostgreSQL 18 or later         |
-| `WOODGATE_LOG_LEVEL`             | `info`; also accepts `debug`, `warn`, or `error`           |
-| `WOODGATE_SESSION_COOKIE_SECURE` | `true`; disable only for local HTTP development            |
+| `WOODGATE_LOG_LEVEL`             | `info`. Also accepts `debug`, `warn` or `error`            |
+| `WOODGATE_SESSION_COOKIE_SECURE` | `true`. Disable only for local HTTP development            |
 | `WOODGATE_CORS_ALLOWED_ORIGINS`  | Optional comma-separated browser origins                   |
 
-Browser sessions are stored in PostgreSQL and expire after 14 days. Local users authenticate with stored passwords; `woodgate user create`, `user set-password`, and `user set-roles` administer their access.
+Browser sessions are stored in PostgreSQL and expire after 14 days. Local users authenticate with stored passwords. Manage access with `woodgate user create`, `user set-password` and `user set-roles`.
 
 Staff roles grant view or edit access to resources. Users can receive roles directly or through directory groups. Directory membership alone does not grant application access. Personal user API keys inherit staff roles. Companion stations use separate pairing secrets and belong to one location.
 
-## Single sign-on
+## Single Sign-On
 
 | Variable                      | Default or purpose                                  |
 | ----------------------------- | --------------------------------------------------- |
@@ -27,7 +27,7 @@ Staff roles grant view or edit access to resources. Users can receive roles dire
 
 For Entra sign-in set `WOODGATE_ENTRA_TENANT_ID` to the tenant GUID and supply the OIDC client ID and secret. The server derives the Microsoft issuer and requests `openid profile`. It matches the verified tenant and object ID to an enabled, synced user. The directory email is a contact address and can change independently of sign-in.
 
-## Directory sync
+## Directory Sync
 
 | Variable                           | Default or purpose          |
 | ---------------------------------- | --------------------------- |
@@ -37,7 +37,7 @@ For Entra sign-in set `WOODGATE_ENTRA_TENANT_ID` to the tenant GUID and supply t
 | `WOODGATE_ENTRA_TRANSITIVE_GROUPS` | `false`                     |
 | `WOODGATE_ENTRA_SYNC_INTERVAL`     | `1h`                        |
 
-With the tenant GUID and both directory credentials configured, the server syncs Microsoft Entra groups and member accounts only. Disabled members cannot sign in or use personal API keys. A successful full sync soft-deletes absent members. The first successful sync binds the database to this tenant. If the database already has active directory users or groups, the first sync must match at least 1 existing Graph object ID. Sign-in requires this binding. Subsequent syncs reject any other tenant.
+With all 3 credentials configured, the server syncs Microsoft Entra groups and member accounts only. Disabled members cannot sign in or use personal API keys. A successful full sync soft-deletes absent members. The first successful sync binds the database to this tenant. If the database already has active directory users or groups, the first sync must match at least 1 existing Graph object ID. Sign-in requires this binding. Subsequent syncs reject any other tenant.
 
 ## Storage
 
@@ -62,7 +62,7 @@ With S3 storage, uploads go to the bucket. Its CORS policy must allow `PUT` requ
 
 Persist both PostgreSQL and the configured object storage.
 
-## Reverse proxies
+## Reverse Proxies
 
 `WOODGATE_HTTP_CLIENT_IP_SOURCE` defaults to `remote_addr`. Alternative sources require an explicit trust boundary:
 

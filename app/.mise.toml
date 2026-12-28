@@ -10,7 +10,7 @@ run = """
 xcodebuild build \
   -project WoodGate.xcodeproj \
   -scheme WoodGate \
-  -destination 'generic/platform=iOS Simulator' \
+  -destination "generic/platform=iOS Simulator" \
   CODE_SIGNING_ALLOWED=NO
 """
 
@@ -24,7 +24,7 @@ periphery scan \
   --disable-update-check \
   --relative-results \
   -- \
-  -destination 'generic/platform=iOS Simulator' \
+  -destination "generic/platform=iOS Simulator" \
   CODE_SIGNING_ALLOWED=NO
 """
 

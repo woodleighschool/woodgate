@@ -39,10 +39,10 @@ jobs:
           cache: false
           install_args: --locked node pnpm github:oxc-project/oxc
 
-      - name: Check mock Worker
+      - name: Check Mock Worker
         run: mise run //mock:check
 
-      - name: Deploy mock Worker
+      - name: Deploy Mock Worker
         working-directory: mock
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

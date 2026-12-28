@@ -42,6 +42,7 @@ run = { task = "backend" }
 
 [tasks.frontend-check]
 depends = ["generate"]
+shell = "sh -ec"
 run = [
   '''
 generated_status=$(git status --short --untracked-files=all -- web/openapi.yaml web/src/lib/api-client)
@@ -80,6 +81,7 @@ run = "go run ./cmd/woodgate openapi --output web/openapi.yaml"
 run = ["go vet ./...", "go test -race -count=1 ./..."]
 
 [tasks.test-postgres]
+shell = "sh -ec"
 run = """
 WOODGATE_TEST_DATABASE_URL="${WOODGATE_TEST_DATABASE_URL:-postgres://woodgate:woodgate@127.0.0.1:5432/postgres?sslmode=disable}" \
   go test -race -count=1 -tags=postgres ./...
@@ -101,6 +103,7 @@ depends = ["go-lint", "//app:lint", "//mock:lint", "//web:lint"]
 run = "go fmt ./..."
 
 [tasks.go-fmt-check]
+shell = "sh -ec"
 run = '''
 unformatted=$(gofmt -l .) || exit 1
 test -z "$unformatted" || { printf '%s\n' "$unformatted"; exit 1; }

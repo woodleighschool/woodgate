@@ -1,6 +1,6 @@
-# Companion app
+# Companion App
 
-Native iOS client for dedicated check-in Stations. A configuration QR opens the app with its server URL and Station key; the server owns the Station's location.
+Pair an iPhone or iPad by scanning the station's QR code. It contains the server URL and station key. Set the location in Woodgate. Release builds require HTTPS.
 
 The app supports Single App Mode. Permit `au.edu.vic.woodleigh.WoodGateApp` for Autonomous Single App Mode on supervised devices.
 
@@ -30,7 +30,3 @@ App releases use `app-v<version>` tags and keep `MARKETING_VERSION` in `Config/V
 - A release becomes the build we submit for review, with the tagged version.
 
 The build number is the workflow run number. We distribute production builds through App Store Connect as a private Custom App.
-
-## 📄 License
-
-Licensed under the [Apache License 2.0](../LICENSE).
