@@ -32,6 +32,13 @@ export function useLocationImageUpload(kind: "background" | "logo") {
         if (target.upload.strategy !== "direct-put") {
           throw new Error("Location images require a direct upload.");
         }
+        // Only file uploads go through Vite. S3 signs the original host.
+        if (import.meta.env.DEV) {
+          const url = new URL(target.upload.target.url);
+          if (url.pathname.startsWith("/storage/") && url.searchParams.has("cap")) {
+            target.upload.target.url = url.pathname + url.search;
+          }
+        }
         await upload({
           ...target.upload,
           blob: file,

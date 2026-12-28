@@ -5,6 +5,11 @@ Dockerfile.dockerignore
 
 .env
 .env.*
+.mise.local.toml
+.mise.local.lock
+
+/.local/
+/data/
 
 /woodgate
 /.air/

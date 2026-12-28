@@ -8,14 +8,15 @@ services:
     #   dockerfile: Dockerfile
     # pull_policy: build
     restart: unless-stopped
-    env_file: .env
     environment:
       WOODGATE_LISTEN: :8080
       WOODGATE_URL: ${WOODGATE_URL:-http://localhost:8080}
+      WOODGATE_SESSION_COOKIE_SECURE: ${WOODGATE_SESSION_COOKIE_SECURE:-false}
+      WOODGATE_STORAGE_CAPABILITY_KEY: ${WOODGATE_STORAGE_CAPABILITY_KEY:-}
       WOODGATE_DATABASE_URL: postgres://woodgate:woodgate@postgres:5432/woodgate?sslmode=disable
       WOODGATE_STORAGE_FILE_ROOT: /data
     ports:
-      - "${WOODGATE_LISTEN:-8080}:8080"
+      - "${WOODGATE_LISTEN:-127.0.0.1:8080}:8080"
     volumes:
       - woodgate-data:/data
     depends_on:
@@ -29,8 +30,6 @@ services:
       POSTGRES_USER: woodgate
       POSTGRES_PASSWORD: woodgate
       POSTGRES_DB: woodgate
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:

@@ -2,6 +2,8 @@
 
 The [Compose example](../docker-compose.yml) uses PostgreSQL and a local volume for uploads. For a demo on localhost, follow the [setup instructions](../README.md).
 
+Compose reads `.env` for the settings referenced in `docker-compose.yml`. To pass other variables from your shell, list their names under `services.woodgate.environment` in `docker-compose.override.yml`.
+
 ## Server
 
 | Variable                         | Default or purpose                                         |

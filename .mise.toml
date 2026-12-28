@@ -1,7 +1,9 @@
-min_version = "2026.12.0"
+min_version = "2026.12.20"
 monorepo_root = true
 
 [tools]
+postgres = "19"
+pitchfork = "2.41.0"
 go = "1.27.5"
 "go:github.com/google/go-licenses/v2" = "v2.0.1"
 "go:golang.org/x/vuln/cmd/govulncheck" = "v1.11.0"
@@ -24,6 +26,12 @@ lockfile = true
 config_roots = ["app", "mock", "web"]
 lockfile = true
 
+[daemons.postgres]
+preset = "postgres"
+version = "19"
+port = "auto"
+options.database = "woodgate"
+
 [task_config]
 includes = [
   ".mise/tasks",
@@ -35,10 +43,35 @@ includes = [
 depends = ["go-deps", "//mock:deps", "//web:deps"]
 
 [tasks.dev]
-run = { tasks = ["dev-backend", "//web:dev"] }
+depends = ["dev-backend", "//web:dev"]
+
+[task_templates.local-db]
+daemons = "postgres"
+env.WOODGATE_DATABASE_URL = "{{ env.DATABASE_URL }}"
 
 [tasks.dev-backend]
+extends = "local-db"
 run = "air"
+
+[tasks.dev-backend.env]
+WOODGATE_LISTEN = { default = "127.0.0.1:8080" }
+WOODGATE_URL = { default = "http://localhost:8080" }
+WOODGATE_SESSION_COOKIE_SECURE = { default = "false" }
+# Fixed example key for disposable development data.
+WOODGATE_STORAGE_CAPABILITY_KEY = { default = "1111111111111111111111111111111111111111111111111111111111111111", redact = true }
+
+[tasks.dev-user]
+extends = "local-db"
+run = "go run ./cmd/woodgate user"
+
+[tasks."db:reset"]
+description = "Stop the backend first"
+daemons = "postgres"
+confirm = { message = "Drop and recreate {{ env.PGDATABASE }} on {{ env.PGHOST }}:{{ env.PGPORT }} for {{ config_root }}?", default = "no" }
+# libpq can use these instead of the host and port supplied by mise.
+env.PGSERVICE = false
+env.PGHOSTADDR = false
+run = ['dropdb --if-exists "$PGDATABASE"', 'createdb "$PGDATABASE"']
 
 [tasks.build]
 depends = ["//mock:build", "//web:build"]
@@ -73,11 +106,9 @@ run = [{ task = "openapi" }, { task = "//web:openapi-types" }]
 run = "go run ./cmd/woodgate openapi --output web/openapi.yaml"
 
 [tasks.test-postgres]
-shell = "sh -ec"
-run = """
-WOODGATE_TEST_DATABASE_URL="${WOODGATE_TEST_DATABASE_URL:-postgres://woodgate:woodgate@127.0.0.1:5432/postgres?sslmode=disable}" \
-  go test -race -count=1 -tags=postgres ./...
-"""
+daemons = [{ name = "postgres", stop = "after" }]
+env.WOODGATE_TEST_DATABASE_URL = "{{ env.DATABASE_URL }}"
+run = "go test -race -count=1 -tags=postgres ./..."
 
 [tasks.lint-fix]
 depends = ["go-lint-fix", "//mock:lint-fix", "//web:lint-fix"]
@@ -97,7 +128,8 @@ depends = [
 ]
 
 [tasks.clean]
-run = "rm -rf woodgate .air bin web/dist"
+depends = ["//web:clean"]
+run = "rm -rf woodgate .air bin"
 
 [tasks.container-build]
 run = '''
